@@ -751,13 +751,15 @@ declare %private function dts:cite-structure-legacy($roots as element()*) {
         ))
 };
 
-(:~ ODD-backed citation tree via dts.odd (mode dts-cite), converted to CiteStructure maps. :)
+(:~ ODD-backed citation tree via dts.odd (mode dts-cite), converted to CiteStructure maps.
+ : Entry points are selected as $content (currently tei:text so front/body/back are covered).
+ :)
 declare %private function dts:cite-structure-odd($doc as document-node()) {
-    let $bodies := $doc//tei:body
+    let $content := $doc//tei:text
     let $transformed :=
-        for $body in $bodies
+        for $node in $content
         return
-            $pm-config:web-transform($body, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+            $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
     return
         dts:cite-structure-from-xml($transformed)
 };

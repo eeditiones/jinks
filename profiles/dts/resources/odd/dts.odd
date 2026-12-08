@@ -22,19 +22,37 @@
         </fileDesc>
         <revisionDesc>
             <change when="2026-03-08">Initial standalone citeStructure models (body/div → Division).</change>
+            <change when="2026-03-08">Start at text; include front and back as well as body.</change>
         </revisionDesc>
     </teiHeader>
     <text>
         <body>
-            <!-- Standalone. Only models needed for citation hierarchy. -->
+            <!-- Standalone. Only models needed for citation hierarchy. Citation hierarchy from text → front|body|back → div. -->
             <schemaSpec ident="dts" start="TEI">
-                <elementSpec ident="body" mode="add">
-                    <model predicate="$parameters?mode='dts-cite' and div" behaviour="pass-through">
-                        <param name="content" value="div"/>
+                <elementSpec ident="text" mode="add">
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
                     </model>
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division"/></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="front" mode="add">
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="content" value="div"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="body" mode="add">
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="content" value="div"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="back" mode="add">
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="content" value="div"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
                 <elementSpec ident="div" mode="add">
