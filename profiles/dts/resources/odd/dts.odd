@@ -20,11 +20,52 @@
                 <p>Created for the DTS profile citationTrees.</p>
             </sourceDesc>
         </fileDesc>
+        <!--
+          Conceptual TEI refsDecl equivalents of the trees this ODD emits.
+          Not read by dts.xql today: the schemaSpec models below are the live implementation.
+          Differences from a runnable MyDapytains recipe:
+          - jinks uses each unit's @xml:id (else exist:node-id) as a standalone identifier;
+            it does not compose path refs with @delim.
+          - nested div depth is unbounded in the ODD (content=div recursion); the recipe
+            below stops at three div levels as documentation of the hierarchy shape.
+          - text/front/body/back often lack @xml:id; MyDapytains would require a non-empty @use.
+        -->
+        <encodingDesc>
+            <refsDecl n="division" default="true">
+                <citeStructure unit="Division" match="//text" use="@xml:id">
+                    <citeStructure unit="Division" match="front" use="@xml:id">
+                        <citeStructure unit="Division" match="div" use="@xml:id">
+                            <citeStructure unit="Division" match="div" use="@xml:id">
+                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+                            </citeStructure>
+                        </citeStructure>
+                    </citeStructure>
+                    <citeStructure unit="Division" match="body" use="@xml:id">
+                        <citeStructure unit="Division" match="div" use="@xml:id">
+                            <citeStructure unit="Division" match="div" use="@xml:id">
+                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+                            </citeStructure>
+                        </citeStructure>
+                    </citeStructure>
+                    <citeStructure unit="Division" match="back" use="@xml:id">
+                        <citeStructure unit="Division" match="div" use="@xml:id">
+                            <citeStructure unit="Division" match="div" use="@xml:id">
+                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+                            </citeStructure>
+                        </citeStructure>
+                    </citeStructure>
+                </citeStructure>
+            </refsDecl>
+            <refsDecl n="page">
+                <citeStructure unit="Page" match="//text//dap:self-closing(pb)" use="@xml:id"/>
+            </refsDecl>
+        </encodingDesc>
         <revisionDesc>
             <change when="2026-03-08">Initial standalone citeStructure models (body/div → Division).</change>
             <change when="2026-03-08">Start at text; include front and back as well as body.</change>
             <change when="2026-03-08">Emit identifier from @xml:id for navigation members.</change>
             <change when="2026-03-08">Add dts-cite-pages mode for flat tei:pb → citeType=Page.</change>
+            <change when="2026-12-08">Document refsDecl equivalents for division and page trees in teiHeader.</change>
         </revisionDesc>
     </teiHeader>
     <text>
