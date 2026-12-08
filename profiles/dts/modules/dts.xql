@@ -700,11 +700,11 @@ declare function dts:import($request as map(*)) {
             response:set-status-code($response[1]/@status)
 };
 
-(:~ Normalize experimental citeSource param: legacy (default), odd, or compare. :)
+(:~ Normalize experimental citeSource param: odd (default), legacy, or compare. :)
 declare %private function dts:cite-source($raw as item()?) as xs:string {
     let $s := lower-case(normalize-space(string(($raw, "")[1])))
     return
-        if ($s = ("odd", "compare")) then $s else "legacy"
+        if ($s = ("legacy", "compare")) then $s else "odd"
 };
 
 (:~ Build citationTrees (and optional citationTreesOdd when citeSource=compare). :)
@@ -725,15 +725,15 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
         }
     return
         switch ($source)
-            case "odd" return
-                map { "citationTrees": $odd-trees }
+            case "legacy" return
+                map { "citationTrees": $legacy-trees }
             case "compare" return
                 map {
                     "citationTrees": $legacy-trees,
                     "citationTreesOdd": $odd-trees
                 }
             default return
-                map { "citationTrees": $legacy-trees }
+                map { "citationTrees": $odd-trees }
 };
 
 (:~ Legacy citation tree: nested tei:div under body → CiteStructure maps. :)
