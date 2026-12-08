@@ -128,6 +128,24 @@ main > details {
     font-size: 1em;
 }
 
+.structure-tree {
+    margin-top: var(--s0);
+}
+
+.structure-tree + .structure-tree {
+    margin-top: var(--s1);
+    padding-top: var(--s0);
+    border-top: 1px solid var(--jinks-colors-100);
+}
+
+.structure-tree-id {
+    margin: 0 0 var(--s-1);
+    color: var(--jinks-colors-600);
+    font-size: 0.9em;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .structure-list {
     list-style: none;
     padding: 0;

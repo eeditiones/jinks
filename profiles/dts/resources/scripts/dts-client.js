@@ -345,12 +345,44 @@ function initializeDTSClient() {
 
         try {
             // down=3: section level (front/body/back) + two div levels for ODD-backed trees
-            const expandedUrl = expandUriTemplate(navigationUrlTemplate, { resource: documentId, down: 3 });
-            const response = await fetch(expandedUrl, { method: 'GET', headers: { 'Accept': 'application/ld+json' } });
+            const divisionUrl = expandUriTemplate(navigationUrlTemplate, { resource: documentId, down: 3 });
+            const response = await fetch(divisionUrl, { method: 'GET', headers: { 'Accept': 'application/ld+json' } });
             if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 
             const navigationData = await response.json();
-            displayDocumentStructure(navigationData);
+            const structureTrees = [
+                {
+                    id: 'division',
+                    members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
+                }
+            ];
+
+            const citationTrees = navigationData.resource?.citationTrees || [];
+            const pageTree = citationTrees.find((t) => t.identifier === 'page');
+            if (pageTree) {
+                try {
+                    const pageUrl = expandUriTemplate(navigationUrlTemplate, {
+                        resource: documentId,
+                        down: 1,
+                        tree: 'page'
+                    });
+                    const pageResponse = await fetch(pageUrl, {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/ld+json' }
+                    });
+                    if (pageResponse.ok) {
+                        const pageData = await pageResponse.json();
+                        const pageMembers = (pageData.member || []).filter((m) => m['@type'] === 'CitableUnit');
+                        if (pageMembers.length > 0) {
+                            structureTrees.push({ id: 'page', members: pageMembers });
+                        }
+                    }
+                } catch (pageError) {
+                    console.warn('DTS Client: Page tree navigation failed', pageError);
+                }
+            }
+
+            displayDocumentStructure(navigationData, structureTrees);
             displayRawResponse(navigationData, 'Navigation Endpoint');
 
         } catch (error) {
@@ -370,25 +402,36 @@ function initializeDTSClient() {
         return String(value);
     }
 
-    function displayDocumentStructure(navigationData) {
+    function displayDocumentStructure(navigationData, structureTrees = []) {
         const asideElement = document.getElementById('dts-aside');
         if (!asideElement) return;
 
         const resource = navigationData.resource || {};
-        const members = navigationData.member || [];
         const title = resolveDublinCoreValue(resource.title) || 'Unknown Title';
         const dublinCore = resource.dublinCore || {};
 
         window.currentDocumentUrlTemplate = resource.document;
 
-        const citableUnits = members.filter(member => member['@type'] === 'CitableUnit');
+        const trees = structureTrees.length
+            ? structureTrees
+            : [{
+                id: 'division',
+                members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
+            }];
+        const treesWithMembers = trees.filter((tree) => (tree.members || []).length > 0);
 
         let structureHtml = '';
-        if (citableUnits.length > 0) {
+        if (treesWithMembers.length > 0) {
+            const treeSections = treesWithMembers.map((tree) => `
+                <section class="structure-tree" data-tree="${tree.id}">
+                    <h5 class="structure-tree-id">${tree.id}</h5>
+                    ${buildHierarchicalStructure(tree.members)}
+                </section>
+            `).join('');
             structureHtml = `
                 <div class="document-structure">
                     <h4>Document Structure</h4>
-                    ${buildHierarchicalStructure(citableUnits)}
+                    ${treeSections}
                 </div>
             `;
         } else {
