@@ -415,52 +415,47 @@ function initializeDTSClient() {
     }
 
     function buildHierarchicalStructure(citableUnits) {
-        const unitsByLevel = {};
-        citableUnits.forEach(unit => {
-            const level = unit.level || 1;
-            if (!unitsByLevel[level]) unitsByLevel[level] = [];
-            unitsByLevel[level].push(unit);
+        if (!citableUnits.length) return '<p>No structure information available</p>';
+
+        const byParent = new Map();
+        const ids = new Set(citableUnits.map((unit) => unit.identifier).filter(Boolean));
+        citableUnits.forEach((unit) => {
+            const parentKey = unit.parent && ids.has(unit.parent) ? unit.parent : null;
+            if (!byParent.has(parentKey)) byParent.set(parentKey, []);
+            byParent.get(parentKey).push(unit);
         });
 
-        const levels = Object.keys(unitsByLevel).map(Number).sort((a, b) => a - b);
-        if (levels.length === 0) return '<p>No structure information available</p>';
-        return buildLevelStructure(unitsByLevel, levels, 0, citableUnits);
-    }
-
-    function buildLevelStructure(unitsByLevel, levels, levelIndex, allUnits) {
-        if (levelIndex >= levels.length) return '';
-
-        const currentLevel = levels[levelIndex];
-        const currentUnits = unitsByLevel[currentLevel] || [];
-        if (currentUnits.length === 0) return buildLevelStructure(unitsByLevel, levels, levelIndex + 1, allUnits);
-
-        let html = '';
-        currentUnits.forEach(unit => {
-            const title = resolveDublinCoreValue(unit.dublinCore?.title) || 'Untitled';
-            const identifier = unit.identifier || '';
-            const children = allUnits.filter(child => child.level > currentLevel && child.parent === identifier);
-
-            if (children.length > 0) {
-                const childrenHtml = buildLevelStructure(unitsByLevel, levels, levelIndex + 1, allUnits);
-                html += `
-                    <details class="structure-details level-${currentLevel}">
+        function renderUnits(units) {
+            if (!units || units.length === 0) return '';
+            let html = '';
+            units.forEach((unit) => {
+                const title = resolveDublinCoreValue(unit.dublinCore?.title) || 'Untitled';
+                const identifier = unit.identifier || '';
+                const level = unit.level || 1;
+                const children = identifier ? (byParent.get(identifier) || []) : [];
+                if (children.length > 0) {
+                    html += `
+                    <details class="structure-details level-${level}">
                         <summary class="structure-summary">
                             <span class="structure-title">${title}</span>
                             ${identifier ? `<span class="structure-identifier" onclick="requestDocumentFragment('${identifier}')" title="Click to view fragment">${identifier}</span>` : ''}
                         </summary>
-                        <div class="structure-children">${childrenHtml}</div>
+                        <div class="structure-children">${renderUnits(children)}</div>
                     </details>
                 `;
-            } else {
-                html += `
-                    <div class="structure-item level-${currentLevel}">
+                } else {
+                    html += `
+                    <div class="structure-item level-${level}">
                         <span class="structure-title">${title}</span>
                         ${identifier ? `<span class="structure-identifier" onclick="requestDocumentFragment('${identifier}')" title="Click to view fragment">${identifier}</span>` : ''}
                     </div>
                 `;
-            }
-        });
-        return html;
+                }
+            });
+            return html;
+        }
+
+        return renderUnits(byParent.get(null) || []);
     }
 
     function addDocumentActionHandlers(collectionData) {
