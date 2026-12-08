@@ -22,7 +22,7 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 ```json
 "features": {
     "dts": {
-        "citeType": ["Division", "Page"],
+        "tree": ["division", "page"],
         "member": [
             {
                 "id": "texts",
@@ -45,9 +45,9 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 }
 ```
 
-`citeType` (optional, default `["Division"]`) selects which CitationTrees to advertise.
-Include `"Page"` to expose a flat tree of `tei:pb` units (`identifier` `page`); Navigation
-members for that tree are selected with `tree=page`.
+`tree` (optional, default `["division"]`) selects which CitationTrees to advertise.
+Include `"page"` to expose a flat tree of `tei:pb` units; Navigation members for that
+tree are selected with the `tree=page` query parameter.
 
 ### Collection options
 
@@ -142,9 +142,11 @@ it does **not** use XPath-based citation declarations. The relevant consequences
 - The depth of `<div>` nesting becomes the depth of the citation tree.
 - The recursion descends **only** through `tei:div` — no other elements are
   treated as citable (see [Section 5](#5-limitations-and-gotchas)).
-- By default `citeType` is **`"Division"`** (nested `tei:div` hierarchy).
-  Configure `features.dts.citeType` with `"Page"` as well to advertise a second,
-  flat citation tree built from `tei:pb`.
+- By default the **`division`** tree is advertised (nested `tei:div` hierarchy).
+  Configure `features.dts.tree` with `"page"` as well to advertise a second,
+  flat citation tree built from `tei:pb`. Unit-level DTS `citeType` values
+  (e.g. Division/Page on each CiteStructure) describe the unit at that level;
+  they are not the tree id.
 
 ### Identifiers
 
@@ -233,12 +235,12 @@ with `@match` XPath. The profile does not implement that path at this point.
 
 ODD-backed processing is currently the most flexible option to cover a broad range of documents and encoding flavours.
 
-#### citeType="Division"
+#### tree `division`
 
 Use `<div>` for **every** citable level. Verse/line citation
 (`<lg>`/`<l>`), paragraph-level citation (`<p>`/`<ab>`), are **not** turned into citable units by the current code. If you need those levels, extend the ODD rules to include them (or model them as nested `<div>`s when using the legacy pipeline).
 
-#### citeType="Page"
+#### tree `page`
 
 Page/milestone-based citation (`<pb/>`).
 
@@ -284,8 +286,8 @@ You declare it in `config.json` under `features.dts.member` (see [Configuration]
 ## 5. Limitations and gotchas
 
 - **`nav=parents`** on the Collection endpoint returns an incorrect member list.
-- **Multiple citation trees:** when `features.dts.citeType` includes both
-  `"Division"` and `"Page"`, resources expose two CitationTrees (`identifier`
+- **Multiple citation trees:** when `features.dts.tree` includes both
+  `"division"` and `"page"`, resources expose two CitationTrees (`identifier`
   `division` and `page`). Navigation/Document accept `tree=division` (default)
   or `tree=page`; Page units come from `tei:pb` (`@xml:id` or `exist:` fallback;
   title from `@n` then `@facs`). Unknown or disabled tree ids return 404.

@@ -37,13 +37,13 @@ declare variable $dts-config:page-size := 10;
 
 declare variable $dts-config:import-collection := $config:data-default || "/playground";
 
-(:~ Enabled citation tree types from features.dts.citeType; default Division only. :)
-declare variable $dts-config:cite-types as xs:string* :=
-    let $types := (
-        [% for $t in $context?features?dts?citeType?* %]
+(:~ Enabled CitationTree identifiers from features.dts.tree; default division only. :)
+declare variable $dts-config:trees as xs:string* :=
+    let $trees := (
+        [% for $t in $context?features?dts?tree?* %]
         "[[ $t ]]",
         [% endfor %]
         ()
     )
     return
-        if (exists($types)) then $types else "Division";
+        if (exists($trees)) then $trees else "division";

@@ -746,9 +746,9 @@ declare %private function dts:cite-source($raw as item()?) as xs:string {
         if ($s = ("legacy", "compare")) then $s else "odd"
 };
 
-(:~ True if features.dts.citeType includes Page. :)
+(:~ True if features.dts.tree includes page. :)
 declare %private function dts:page-tree-enabled() as xs:boolean {
-    $dts-config:cite-types = "Page"
+    $dts-config:trees = "page"
 };
 
 (:~ Normalize DTS tree param: empty → division. :)
@@ -758,7 +758,7 @@ declare %private function dts:tree-id($raw as item()?) as xs:string {
         if ($s = "") then "division" else $s
 };
 
-(:~ Validate tree id against configured cite types; error on unknown / disabled page. :)
+(:~ Validate tree id against configured features.dts.tree; error on unknown / disabled page. :)
 declare %private function dts:require-tree($tree as xs:string) as empty-sequence() {
     if ($tree = "division") then
         ()
@@ -781,7 +781,7 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
         }
     let $odd-trees :=
         array {
-            if ($dts-config:cite-types = "Division") then
+            if ($dts-config:trees = "division") then
                 map {
                     "@type": "CitationTree",
                     "identifier": "division",
