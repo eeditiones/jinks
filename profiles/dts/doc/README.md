@@ -315,5 +315,105 @@ You declare it in `config.json` under `features.dts.member` (see [Configuration]
       heading rendering.
 - [ ] Collection(s) declared in `config.json` under `features.dts.member`.
 
+---
 
+## 7. MyDapytains `refsDecl` / `citeStructure` processing models
+
+Notes from comparing this profile’s ODD citation trees with
+[MyDapytains](https://github.com/distributed-text-services/MyDapytains)
+`refsDecl`/`citeStructure` evaluation. MyDapytains uses two processing models
+for nested `citeStructure`; which one applies is decided per unit (`citeStructure`).
+
+Mixing modes (default parent with milestone child) is possible, e.g. with `div/milestone`.
+
+### Default mode (container units)
+
+Used when `@match` selects a normal element (`div`, `p`, …) — anything **not**
+flagged as a milestone.
+
+- Child `@match` is evaluated **relative to the parent unit’s node** (DOM
+  descendant / relative XPath join, e.g. `./` + child match).
+- Nesting in the `refsDecl` tree means tree containment in the document.
+- Reference strings are composed along the chain: parent ref + child `@delim` +
+  child `@use` value (e.g. `Luke 1:2`).
+- `@use` is typically `@n`, `@xml:id`, or `position()`.
+
+```xml
+<citeStructure unit="book" match="//body/div" use="@n">
+  <citeStructure unit="chapter" match="div" use="position()" delim=" ">
+    <citeStructure unit="verse" match="div" use="position()" delim=":"/>
+  </citeStructure>
+</citeStructure>
+```
+
+Here `match="div"` under a book means “`div` children of **this** book”.
+
+### Milestone mode (self-closing units)
+
+Used when the unit’s `@match` contains MyDapytains’ `dap:self-closing(...)`
+marker. That marker is **not** an XPath function: it is stripped before
+evaluation and only switches this unit into milestone processing
+(`milestone=True`). The remaining string is ordinary XPath.
+
+- Required (and only meaningful) on the **last step** of `@match`. The pipeline
+  treats the whole match as “this milestone”; boundary lookup uses that full
+  path as “next unit of the same kind”.
+- Elements `pb`, `cb`, `lb`, and `milestone` **must** be marked this way; an
+  unmarked last step among those names is rejected at parse time (nothing is
+  guessed).
+- At most one marker per `@match`.
+
+```xml
+<citeStructure unit="page" match="//body//dap:self-closing(pb)" use="@n">
+  <citeStructure unit="column" match=".//dap:self-closing(cb)" use="@n" delim=".">
+    <citeStructure unit="line" match="dap:self-closing(lb)" use="@n" delim="."/>
+  </citeStructure>
+</citeStructure>
+```
+
+### Scope evaluation in milestone mode
+
+Empty milestones have no descendants, so child units cannot be scoped by the
+default relative-join model. Instead:
+
+1. **Window, not subtree.** “Children” of a milestone are nodes matching the
+   child `@match` that fall **after** the parent milestone and **before** the
+   next occurrence of the parent’s match (same kind), in document order.
+2. **Bare child steps (@match with a simple name test, not scoped to a parent) are rewritten.** Under a milestone parent, a bare step
+   such as `dap:self-closing(lb)` or `lb` becomes `.//lb` — looked up
+   document-wide inside that window, not as a DOM child. Explicit prefixes
+   (`.`, `/`, `(`, axis) are left alone.
+3. **Passage bounds.** A milestone passage runs from that milestone up to
+   (excluding) the next same-kind milestone; nested passages also clamp to
+   ancestor milestone boundaries and to the end of any container ancestor.
+   Ancestor milestones that give the ref its identity are kept as anchors
+   when extracting the fragment (they are not on the resolved node’s ancestor
+   axis).
+
+
+| | Default mode | Milestone mode |
+|---|---|---|
+| Trigger | No `dap:self-closing` in `@match` | `dap:self-closing(...)` present |
+| Child scope | Relative to parent node | Document-order window `(parent, next-parent-milestone)` |
+| “Nested under” means | Tree containment | Span between milestones |
+
+### Milestone mode for dummies
+
+For children of a **milestone** `citeStructure`, that is the model:
+
+- Run the child’s `@match` / `@use` as a query in a document-wide context (`doc_root`), not as `parentMilestone/child` (which would yield no results on empty milestone element).
+- Keep only nodes that fall **strictly after** the parent milestone and strictly before the next parent-milestone of the same kind (`>>` window).
+
+That is exactly `_milestone_window`. The authored .// (or the bare→.// rewrite) is just a convenient way to write a global descendant query; the real scoping is the window filter.
+
+Caveat: this applies when the **parent** is in milestone mode. A milestone unit nested under a normal container is still found with the default relative join onto that container; milestone mode then mainly governs that unit’s own passage bounds.
+
+### Design note
+
+Because the marker only sets a mode flag and is intended solely on the last
+step, an explicit attribute on `citeStructure` (e.g. signalling milestone
+processing) would express the same contract more clearly than embedding a
+pseudo-function in `@match`. The jinks `page` tree is conceptually a flat
+milestone tree over `pb`; the live implementation still materialises units via
+`dts.odd`, not by evaluating `refsDecl`.
 
