@@ -4,7 +4,7 @@
         <fileDesc>
             <titleStmt>
                 <title>DTS Citation Structure
-                    <desc>Standalone ODD that emits a nested citeStructure XML tree for DTS citationTrees. Does not extend teipublisher.odd.</desc>
+                    <desc>Standalone ODD that emits a nested citeStructure XML tree for DTS citationTrees and navigation members. Does not extend teipublisher.odd.</desc>
                 </title>
             </titleStmt>
             <publicationStmt>
@@ -23,45 +23,49 @@
         <revisionDesc>
             <change when="2026-03-08">Initial standalone citeStructure models (body/div → Division).</change>
             <change when="2026-03-08">Start at text; include front and back as well as body.</change>
+            <change when="2026-03-08">Emit identifier from @xml:id for navigation members.</change>
         </revisionDesc>
     </teiHeader>
     <text>
         <body>
-            <!-- Standalone. Only models needed for citation hierarchy. Citation hierarchy from text → front|body|back → div. -->
+            <!-- Standalone. Citation hierarchy from text → front|body|back → div. -->
             <schemaSpec ident="dts" start="TEI">
                 <elementSpec ident="text" mode="add">
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
-                    </model>
-                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division"/></pb:template>
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
                 <elementSpec ident="front" mode="add">
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <param name="content" value="div"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
                 <elementSpec ident="body" mode="add">
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <param name="content" value="div"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
                 <elementSpec ident="back" mode="add">
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <param name="content" value="div"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
                 <elementSpec ident="div" mode="add">
                     <model predicate="$parameters?mode='dts-cite' and div" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <param name="content" value="div"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                     <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division"/></pb:template>
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]"/></pb:template>
                     </model>
                 </elementSpec>
             </schemaSpec>

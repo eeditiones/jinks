@@ -344,7 +344,8 @@ function initializeDTSClient() {
         }
 
         try {
-            const expandedUrl = expandUriTemplate(navigationUrlTemplate, { resource: documentId, down: 2 });
+            // down=3: section level (front/body/back) + two div levels for ODD-backed trees
+            const expandedUrl = expandUriTemplate(navigationUrlTemplate, { resource: documentId, down: 3 });
             const response = await fetch(expandedUrl, { method: 'GET', headers: { 'Accept': 'application/ld+json' } });
             if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 
