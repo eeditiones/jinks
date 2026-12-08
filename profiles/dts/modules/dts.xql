@@ -431,12 +431,21 @@ declare function dts:navigation($request as map(*)) {
                             error($errors:NOT_FOUND, "start/end not found: " || string-join(($start, $end), " .. "))
                         else
                             let $member :=
-                                if (exists($ref)) then
-                                    dts:navigation-by-ref($doc, $config?odd, $ref, $down-param, $effective-down)
-                                else if (exists($start) and exists($end)) then
-                                    array { dts:navigation-range($doc, $config?odd, $start, $end, $effective-down) }
+                                if ($cite-source = "legacy") then
+                                    if (exists($ref)) then
+                                        dts:navigation-by-ref($doc, $config?odd, $ref, $down-param, $effective-down)
+                                    else if (exists($start) and exists($end)) then
+                                        array { dts:navigation-range($doc, $config?odd, $start, $end, $effective-down) }
+                                    else
+                                        array { dts:navigation-tree($doc//tei:body/tei:div, $config?odd, $effective-down, 1) }
                                 else
-                                    array { dts:navigation-tree($doc//tei:body/tei:div, $config?odd, $effective-down, 1) }
+                                    (: odd (default) and compare: members from dts.odd citeStructure :)
+                                    if (exists($ref)) then
+                                        dts:navigation-by-ref-odd($doc, $config?odd, $ref, $down-param, $effective-down)
+                                    else if (exists($start) and exists($end)) then
+                                        array { dts:navigation-range-odd($doc, $config?odd, $start, $end, $effective-down) }
+                                    else
+                                        array { dts:navigation-members-odd($doc, $config?odd, $effective-down) }
                             let $resourceId := $collection?id || "/" || util:document-name($text)
                             return
                                 router:response(200, "application/ld+json",
@@ -720,7 +729,7 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
         array {
             map {
                 "@type": "CitationTree",
-                "citeStructure": array { dts:cite-structure-odd($doc) }
+                "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
             }
         }
     return
@@ -751,42 +760,155 @@ declare %private function dts:cite-structure-legacy($roots as element()*) {
         ))
 };
 
-(:~ ODD-backed citation tree via dts.odd (mode dts-cite), converted to CiteStructure maps.
- : Entry points are selected as $content (currently tei:text so front/body/back are covered).
- :)
-declare %private function dts:cite-structure-odd($doc as document-node()) {
+(:~ Run dts.odd (mode dts-cite) over document entry points ($content = tei:text). :)
+declare %private function dts:cite-odd($doc as document-node()) as node()* {
     let $content := $doc//tei:text
-    let $transformed :=
-        for $node in $content
-        return
-            $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+    for $node in $content
     return
-        dts:cite-structure-from-xml($transformed)
+        $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
 };
 
-(:~ Convert dts.odd citeStructure XML fragments into DTS CiteStructure maps. :)
-declare %private function dts:cite-structure-from-xml($nodes as node()*) {
-    for $node in $nodes
-    let $cs :=
+(:~ Root citeStructure element(s) from an ODD transform result. :)
+declare %private function dts:cite-structure-roots($transformed as node()*) as element(citeStructure)* {
+    for $node in $transformed
+    return
         typeswitch ($node)
             case element(citeStructure) return $node
             case element() return $node/descendant-or-self::citeStructure[1]
             default return ()
+};
+
+(:~ Convert dts.odd citeStructure output into DTS CiteStructure maps. :)
+declare %private function dts:cite-structure-from-odd($nodes as node()*) {
+    for $cs in dts:cite-structure-roots($nodes)
+    let $children := $cs/citeStructure
     return
-        if (empty($cs)) then
-            ()
+        map:merge((
+            map {
+                "@type": "CiteStructure",
+                "citeType": string(($cs/@citeType, "Division")[1])
+            },
+            (if (exists($children)) then
+                map { "citeStructure": array { dts:cite-structure-from-odd($children) } }
+            else ())
+        ))
+};
+
+(:~
+ : Navigation members from dts.odd. Skips the document-level text citeStructure so
+ : front/body/back appear as level-1 units (with nested divs below).
+ :)
+declare %private function dts:navigation-members-odd($doc as document-node(), $odd as xs:string, $down as xs:int) {
+    let $roots := dts:cite-structure-roots(dts:cite-odd($doc))
+    let $sections := $roots/citeStructure
+    return
+        dts:citable-units-from-odd($sections, $doc, $odd, $down, 1, ())
+};
+
+(:~ Flatten dts.odd citeStructure output into CitableUnit maps, honouring $down depth. :)
+declare %private function dts:citable-units-from-odd(
+    $nodes as element(citeStructure)*,
+    $doc as document-node(),
+    $odd as xs:string,
+    $down as xs:int,
+    $level as xs:int,
+    $parent as xs:string?
+) {
+    for $cs in $nodes
+    let $identifier := string($cs/@identifier)
+    let $tei-node := if ($identifier) then dts:resolve-ref-node($doc, $identifier) else ()
+    return (
+        map:merge((
+            map {
+                "@type": "CitableUnit",
+                "citeType": string(($cs/@citeType, "Division")[1]),
+                "level": $level,
+                "identifier": $identifier,
+                "dublinCore": map {
+                    "title":
+                        if (exists($tei-node)) then
+                            dts:heading(head(($tei-node/tei:head, $tei-node/@n)), $odd)
+                        else
+                            ()
+                }
+            },
+            (if (exists($parent) and $parent != "") then map { "parent": $parent } else ())
+        )),
+        if ($down < 0 or $level < $down) then
+            dts:citable-units-from-odd($cs/citeStructure, $doc, $odd, $down, $level + 1, $identifier)
         else
-            let $children := $cs/citeStructure
+            ()
+    )
+};
+
+(:~ Find a citeStructure by identifier within ODD output. :)
+declare %private function dts:find-cite-structure($roots as element(citeStructure)*, $identifier as xs:string) as element(citeStructure)? {
+    head(($roots[@identifier = $identifier], $roots//citeStructure[@identifier = $identifier]))
+};
+
+declare %private function dts:navigation-by-ref-odd(
+    $doc as document-node(),
+    $odd as xs:string,
+    $ref as xs:string,
+    $down-param as xs:anyAtomicType?,
+    $down as xs:int
+) as array(*) {
+    let $roots := dts:cite-structure-roots(dts:cite-odd($doc))
+    let $cs := dts:find-cite-structure($roots, $ref)
+    return
+        if (empty($cs)) then array { }
+        else if (empty($down-param)) then array { }
+        else if ($down = 0) then
+            let $parent := $cs/parent::citeStructure
+            let $siblings := if (exists($parent)) then $parent/citeStructure else $cs
+            let $level := max((1, count($siblings[1]/ancestor::citeStructure)))
+            let $parent-id :=
+                if (exists($parent/parent::citeStructure)) then string($parent/@identifier) else ()
             return
-                map:merge((
-                    map {
-                        "@type": "CiteStructure",
-                        "citeType": string(($cs/@citeType, "Division")[1])
-                    },
-                    (if (exists($children)) then
-                        map { "citeStructure": array { dts:cite-structure-from-xml($children) } }
-                    else ())
-                ))
+                array {
+                    dts:citable-units-from-odd($siblings, $doc, $odd, 1, $level, $parent-id)
+                }
+        else
+            let $member-level := max((1, count($cs/ancestor::citeStructure)))
+            let $parent-id :=
+                if (exists($cs/parent::citeStructure/parent::citeStructure)) then
+                    string($cs/parent::citeStructure/@identifier)
+                else
+                    ()
+            return
+                array {
+                    dts:citable-units-from-odd($cs, $doc, $odd, $down, $member-level, $parent-id)
+                }
+};
+
+declare %private function dts:navigation-range-odd(
+    $doc as document-node(),
+    $odd as xs:string,
+    $start as xs:string,
+    $end as xs:string,
+    $down as xs:int
+) {
+    let $roots := dts:cite-structure-roots(dts:cite-odd($doc))
+    let $start-cs := dts:find-cite-structure($roots, $start)
+    let $end-cs := dts:find-cite-structure($roots, $end)
+    return
+        if (empty($start-cs) or empty($end-cs)) then ()
+        else
+            let $parent := $start-cs/parent::citeStructure
+            let $range :=
+                if (exists($parent)) then
+                    $parent/citeStructure[. is $start-cs or (. >> $start-cs and not(. >> $end-cs))]
+                else
+                    ($start-cs)
+            let $level := max((1, count($start-cs/ancestor::citeStructure)))
+            let $parent-id :=
+                if ($start-cs/parent::citeStructure/parent::citeStructure) then
+                    string($start-cs/parent::citeStructure/@identifier)
+                else
+                    ()
+            for $cs in $range
+            return
+                dts:citable-units-from-odd($cs, $doc, $odd, $down, $level, $parent-id)
 };
 
 declare %private function dts:navigation-tree($roots as element()*, $odd as xs:string, $down as xs:int, $level as xs:int) {
