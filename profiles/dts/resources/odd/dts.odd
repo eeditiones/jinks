@@ -58,14 +58,10 @@
                     </model>
                 </elementSpec>
                 <elementSpec ident="div" mode="add">
-                    <model predicate="$parameters?mode='dts-cite' and div" behaviour="pass-through">
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
                         <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <param name="content" value="div"/>
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]">[[content]]</citeStructure></pb:template>
-                    </model>
-                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
-                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division" identifier="[[id]]"/></pb:template>
                     </model>
                 </elementSpec>
             </schemaSpec>
