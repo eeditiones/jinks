@@ -166,14 +166,9 @@ declare function dts:collection($request as map(*)) {
                                         case "markdown" return "text/markdown"
                                         case "print" return "text/html; charset=utf-8; media=print"
                                         default return "text/html; charset=utf-8"
-                            },
-                            "citationTrees": array {
-                                map {
-                                    "@type": "CitationTree",
-                                    "citeStructure": array { dts:cite-structure($doc//tei:body) }
-                                }
                             }
                         },
+                        dts:citation-trees(root($doc), dts:cite-source($request?parameters?citeSource)),
                         dts:metadata($doc),
                         if ($nav-parents) then
                             map { "member": array { dts:as-collection-member($coll) } }
@@ -401,6 +396,7 @@ declare function dts:navigation($request as map(*)) {
     let $start := if (empty($raw-start) or string($raw-start) = "") then () else string($raw-start)
     let $raw-end := $request?parameters?end
     let $end := if (empty($raw-end) or string($raw-end) = "") then () else string($raw-end)
+    let $cite-source := dts:cite-source($request?parameters?citeSource)
     return
         if (empty($resource) or $resource = "") then
             error($errors:BAD_REQUEST, "Missing required parameter: resource")
@@ -464,16 +460,9 @@ declare function dts:navigation($request as map(*)) {
                                                         "totalChildren": 0,
                                                         "collection": dts:base-path() || "/collection?id=" || encode-for-uri($collection?id) || "{&amp;page,nav}",
                                                         "navigation": dts:base-path() || "/navigation?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,down,tree,page}",
-                                                        "document": dts:base-path() || "/document?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,tree,mediaType}",
-                                                        "citationTrees": array {
-                                                            map {
-                                                                "@type": "CitationTree",
-                                                                "citeStructure": array {
-                                                                    dts:cite-structure($doc//tei:body)
-                                                                }
-                                                            }
-                                                        }
+                                                        "document": dts:base-path() || "/document?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,tree,mediaType}"
                                                     },
+                                                    dts:citation-trees($doc, $cite-source),
                                                     dts:metadata($text)
                                                 )),
                                             "member": $member
@@ -711,7 +700,44 @@ declare function dts:import($request as map(*)) {
             response:set-status-code($response[1]/@status)
 };
 
-declare %private function dts:cite-structure($roots as element()*) {
+(:~ Normalize experimental citeSource param: legacy (default), odd, or compare. :)
+declare %private function dts:cite-source($raw as item()?) as xs:string {
+    let $s := lower-case(normalize-space(string(($raw, "")[1])))
+    return
+        if ($s = ("odd", "compare")) then $s else "legacy"
+};
+
+(:~ Build citationTrees (and optional citationTreesOdd when citeSource=compare). :)
+declare %private function dts:citation-trees($doc as document-node(), $source as xs:string) as map(*) {
+    let $legacy-trees :=
+        array {
+            map {
+                "@type": "CitationTree",
+                "citeStructure": array { dts:cite-structure-legacy($doc//tei:body) }
+            }
+        }
+    let $odd-trees :=
+        array {
+            map {
+                "@type": "CitationTree",
+                "citeStructure": array { dts:cite-structure-odd($doc) }
+            }
+        }
+    return
+        switch ($source)
+            case "odd" return
+                map { "citationTrees": $odd-trees }
+            case "compare" return
+                map {
+                    "citationTrees": $legacy-trees,
+                    "citationTreesOdd": $odd-trees
+                }
+            default return
+                map { "citationTrees": $legacy-trees }
+};
+
+(:~ Legacy citation tree: nested tei:div under body → CiteStructure maps. :)
+declare %private function dts:cite-structure-legacy($roots as element()*) {
     for $root in $roots
     return
         map:merge((
@@ -720,9 +746,45 @@ declare %private function dts:cite-structure($roots as element()*) {
                 "citeType": "Division"
             },
             (if (exists($root/tei:div)) then
-                map { "citeStructure": array { dts:cite-structure($root/tei:div) } }
+                map { "citeStructure": array { dts:cite-structure-legacy($root/tei:div) } }
             else ())
         ))
+};
+
+(:~ ODD-backed citation tree via dts.odd (mode dts-cite), converted to CiteStructure maps. :)
+declare %private function dts:cite-structure-odd($doc as document-node()) {
+    let $bodies := $doc//tei:body
+    let $transformed :=
+        for $body in $bodies
+        return
+            $pm-config:web-transform($body, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+    return
+        dts:cite-structure-from-xml($transformed)
+};
+
+(:~ Convert dts.odd citeStructure XML fragments into DTS CiteStructure maps. :)
+declare %private function dts:cite-structure-from-xml($nodes as node()*) {
+    for $node in $nodes
+    let $cs :=
+        typeswitch ($node)
+            case element(citeStructure) return $node
+            case element() return $node/descendant-or-self::citeStructure[1]
+            default return ()
+    return
+        if (empty($cs)) then
+            ()
+        else
+            let $children := $cs/citeStructure
+            return
+                map:merge((
+                    map {
+                        "@type": "CiteStructure",
+                        "citeType": string(($cs/@citeType, "Division")[1])
+                    },
+                    (if (exists($children)) then
+                        map { "citeStructure": array { dts:cite-structure-from-xml($children) } }
+                    else ())
+                ))
 };
 
 declare %private function dts:navigation-tree($roots as element()*, $odd as xs:string, $down as xs:int, $level as xs:int) {

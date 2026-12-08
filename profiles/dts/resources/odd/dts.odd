@@ -1,0 +1,52 @@
+<?xml-model href="teipublisher_odds.xsd"?><?teipublisher output="web"?>
+<TEI xmlns:pb="http://teipublisher.com/1.0" xmlns="http://www.tei-c.org/ns/1.0" xml:lang="en">
+    <teiHeader>
+        <fileDesc>
+            <titleStmt>
+                <title>DTS Citation Structure
+                    <desc>Standalone ODD that emits a nested citeStructure XML tree for DTS citationTrees. Does not extend teipublisher.odd.</desc>
+                </title>
+            </titleStmt>
+            <publicationStmt>
+                <publisher>e-editiones</publisher>
+                <availability>
+                    <licence target="https://creativecommons.org/licenses/by/4.0/">Distributed under a
+                        Creative Commons Attribution 4.0 International License</licence>
+                    <p>Copyright 2026– <ref target="https://e-editiones.org">e-editiones</ref> and
+                        individual contributors.</p>
+                </availability>
+            </publicationStmt>
+            <sourceDesc>
+                <p>Created for the DTS profile citationTrees.</p>
+            </sourceDesc>
+        </fileDesc>
+        <revisionDesc>
+            <change when="2026-03-08">Initial standalone citeStructure models (body/div → Division).</change>
+        </revisionDesc>
+    </teiHeader>
+    <text>
+        <body>
+            <!-- Standalone. Only models needed for citation hierarchy. -->
+            <schemaSpec ident="dts" start="TEI">
+                <elementSpec ident="body" mode="add">
+                    <model predicate="$parameters?mode='dts-cite' and div" behaviour="pass-through">
+                        <param name="content" value="div"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                    </model>
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division"/></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="div" mode="add">
+                    <model predicate="$parameters?mode='dts-cite' and div" behaviour="pass-through">
+                        <param name="content" value="div"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division">[[content]]</citeStructure></pb:template>
+                    </model>
+                    <model predicate="$parameters?mode='dts-cite'" behaviour="pass-through">
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="Division"/></pb:template>
+                    </model>
+                </elementSpec>
+            </schemaSpec>
+        </body>
+    </text>
+</TEI>
