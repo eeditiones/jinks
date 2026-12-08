@@ -314,67 +314,79 @@ declare function dts:document($request as map(*)) {
                 (exists($request?parameters?end) and empty($request?parameters?start))) then
             response:set-status-code(400)
         else
-            let $collection := dts:collection-by-id($dts-config:members, substring-before($resource, "/"), (), false())
-            let $doc := doc($collection?path || "/" || substring-after($resource, "/"))
-            let $mediaType := $request?parameters?mediaType
-            let $parsedMediaType := tokenize(($mediaType, "application/xml")[1], ";")
+            let $tree := dts:tree-id($request?parameters?tree)
+            let $tree-ok :=
+                try {
+                    dts:require-tree($tree),
+                    true()
+                } catch * {
+                    false()
+                }
             return
-                if (empty($collection) or empty($doc)) then
-                    router:response(404, "text/plain", "Resource not found")
+                if (not($tree-ok)) then
+                    router:response(404, "text/plain", "Citation tree not found: " || $tree)
                 else
-                    let $xml := dts:resolve-fragment($doc, $request?parameters?ref, $request?parameters?start, $request?parameters?end)
+                    let $collection := dts:collection-by-id($dts-config:members, substring-before($resource, "/"), (), false())
+                    let $doc := doc($collection?path || "/" || substring-after($resource, "/"))
+                    let $mediaType := $request?parameters?mediaType
+                    let $parsedMediaType := tokenize(($mediaType, "application/xml")[1], ";")
                     return
-                        if (empty($xml)) then
-                            router:response(404, "text/plain", "Fragment not found")
+                        if (empty($collection) or empty($doc)) then
+                            router:response(404, "text/plain", "Resource not found")
                         else
-                            let $collection-link := "<" || dts:base-path() || "/collection?id=" || encode-for-uri(substring-before($resource, "/")) || ">; rel=""collection"""
-                            let $doc-filename := (tokenize($resource, "/")[last()], "document.xml")[1]
-                            let $disposition-filename := if (matches($doc-filename, "\.(xml|tei)$", "i")) then $doc-filename else $doc-filename || ".xml"
+                            let $xml := dts:resolve-fragment($doc, $request?parameters?ref, $request?parameters?start, $request?parameters?end)
                             return
-                                (response:set-header("Link", $collection-link),
-                                response:set-header("Content-Disposition", "inline; filename=""" || $disposition-filename || """"),
-                                if ($xml instance of document-node()) then
-                                    let $config := tpu:parse-pi($xml, ())
-                                    let $output :=
-                                        switch ($parsedMediaType[1])
-                                            case "text/html" return
-                                                let $html :=
-                                                    if ($parsedMediaType[3] = "media=print") then
-                                                        $pm-config:print-transform($xml, map { "root": root($xml) }, $config?odd)
-                                                    else
-                                                        $pm-config:web-transform($xml, map { "root": root($xml), "webcomponents": 7 }, $config?odd)
-                                                return dts:postprocess-html($html)
-                                            case "application/epub+zip" return $pm-config:epub-transform($xml, map { "root": root($xml) }, $config?odd)
-                                            default return dts:check-pi(root($xml))
-                                    let $content-type := if ($parsedMediaType[1] = "application/xml" or $parsedMediaType[1] = "") then "application/tei+xml" else $parsedMediaType[1]
-                                    return router:response(200, $content-type, $output)
-                                else if (exists($xml)) then
-                                    let $output :=
-                                        switch ($parsedMediaType[1])
-                                            case "text/html" return
-                                                let $config := tpu:parse-pi(root($xml[1]), ())
-                                                let $fragments :=
-                                                    for $node in $xml
-                                                    return $pm-config:web-transform($node, map { "root": root($node) }, $config?odd)
-                                                return
-                                                    dts:postprocess-html(
-                                                        if (count($xml) > 1) then
-                                                            <div xmlns="http://www.w3.org/1999/xhtml">{$fragments}</div>
-                                                        else
-                                                            $fragments
-                                                    )
-                                            default return
-                                                document {
-                                                    <TEI xmlns="http://www.tei-c.org/ns/1.0">
-                                                        <dts:wrapper xmlns:dts="https://w3id.org/api/dts#">
-                                                            {$xml}
-                                                        </dts:wrapper>
-                                                    </TEI>
-                                                }
-                                    let $content-type := if ($parsedMediaType[1] = "text/html") then "text/html" else "application/tei+xml"
-                                    return router:response(200, $content-type, $output)
+                                if (empty($xml)) then
+                                    router:response(404, "text/plain", "Fragment not found")
                                 else
-                                    router:response(404, "text/plain", "Fragment not found"))
+                                    let $collection-link := "<" || dts:base-path() || "/collection?id=" || encode-for-uri(substring-before($resource, "/")) || ">; rel=""collection"""
+                                    let $doc-filename := (tokenize($resource, "/")[last()], "document.xml")[1]
+                                    let $disposition-filename := if (matches($doc-filename, "\.(xml|tei)$", "i")) then $doc-filename else $doc-filename || ".xml"
+                                    return
+                                        (response:set-header("Link", $collection-link),
+                                        response:set-header("Content-Disposition", "inline; filename=""" || $disposition-filename || """"),
+                                        if ($xml instance of document-node()) then
+                                            let $config := tpu:parse-pi($xml, ())
+                                            let $output :=
+                                                switch ($parsedMediaType[1])
+                                                    case "text/html" return
+                                                        let $html :=
+                                                            if ($parsedMediaType[3] = "media=print") then
+                                                                $pm-config:print-transform($xml, map { "root": root($xml) }, $config?odd)
+                                                            else
+                                                                $pm-config:web-transform($xml, map { "root": root($xml), "webcomponents": 7 }, $config?odd)
+                                                        return dts:postprocess-html($html)
+                                                    case "application/epub+zip" return $pm-config:epub-transform($xml, map { "root": root($xml) }, $config?odd)
+                                                    default return dts:check-pi(root($xml))
+                                            let $content-type := if ($parsedMediaType[1] = "application/xml" or $parsedMediaType[1] = "") then "application/tei+xml" else $parsedMediaType[1]
+                                            return router:response(200, $content-type, $output)
+                                        else if (exists($xml)) then
+                                            let $output :=
+                                                switch ($parsedMediaType[1])
+                                                    case "text/html" return
+                                                        let $config := tpu:parse-pi(root($xml[1]), ())
+                                                        let $fragments :=
+                                                            for $node in $xml
+                                                            return $pm-config:web-transform($node, map { "root": root($node) }, $config?odd)
+                                                        return
+                                                            dts:postprocess-html(
+                                                                if (count($xml) > 1) then
+                                                                    <div xmlns="http://www.w3.org/1999/xhtml">{$fragments}</div>
+                                                                else
+                                                                    $fragments
+                                                            )
+                                                    default return
+                                                        document {
+                                                            <TEI xmlns="http://www.tei-c.org/ns/1.0">
+                                                                <dts:wrapper xmlns:dts="https://w3id.org/api/dts#">
+                                                                    {$xml}
+                                                                </dts:wrapper>
+                                                            </TEI>
+                                                        }
+                                            let $content-type := if ($parsedMediaType[1] = "text/html") then "text/html" else "application/tei+xml"
+                                            return router:response(200, $content-type, $output)
+                                        else
+                                            router:response(404, "text/plain", "Fragment not found"))
 };
 
 (:~ 
@@ -397,6 +409,7 @@ declare function dts:navigation($request as map(*)) {
     let $raw-end := $request?parameters?end
     let $end := if (empty($raw-end) or string($raw-end) = "") then () else string($raw-end)
     let $cite-source := dts:cite-source($request?parameters?citeSource)
+    let $tree := dts:tree-id($request?parameters?tree)
     return
         if (empty($resource) or $resource = "") then
             error($errors:BAD_REQUEST, "Missing required parameter: resource")
@@ -411,6 +424,7 @@ declare function dts:navigation($request as map(*)) {
         else if (empty($ref) and exists($down-param) and $down = 0 and exists($start) and exists($end)) then
             error($errors:BAD_REQUEST, "Navigation with down=0 requires ref; down=0 with start/end is invalid")
         else
+            let $_ := dts:require-tree($tree)
             let $collection := dts:collection-by-id($dts-config:members, substring-before($resource, "/"), (), false())
             let $text :=
                 doc($collection?path || "/" || substring-after($resource, "/"))//tei:text[ft:query(., "file:*", $query:QUERY_OPTIONS)]
@@ -431,7 +445,14 @@ declare function dts:navigation($request as map(*)) {
                             error($errors:NOT_FOUND, "start/end not found: " || string-join(($start, $end), " .. "))
                         else
                             let $member :=
-                                if ($cite-source = "legacy") then
+                                if ($tree = "page") then
+                                    if (exists($ref)) then
+                                        dts:navigation-by-ref-pages($doc, $config?odd, $ref, $down-param, $effective-down)
+                                    else if (exists($start) and exists($end)) then
+                                        array { dts:navigation-range-pages($doc, $config?odd, $start, $end, $effective-down) }
+                                    else
+                                        array { dts:navigation-members-pages($doc, $config?odd, $effective-down) }
+                                else if ($cite-source = "legacy") then
                                     if (exists($ref)) then
                                         dts:navigation-by-ref($doc, $config?odd, $ref, $down-param, $effective-down)
                                     else if (exists($start) and exists($end)) then
@@ -439,7 +460,7 @@ declare function dts:navigation($request as map(*)) {
                                     else
                                         array { dts:navigation-tree($doc//tei:body/tei:div, $config?odd, $effective-down, 1) }
                                 else
-                                    (: odd (default) and compare: members from dts.odd citeStructure :)
+                                    (: odd (default) and compare: Division members from dts.odd :)
                                     if (exists($ref)) then
                                         dts:navigation-by-ref-odd($doc, $config?odd, $ref, $down-param, $effective-down)
                                     else if (exists($start) and exists($end)) then
@@ -458,7 +479,8 @@ declare function dts:navigation($request as map(*)) {
                                                 || (if (exists($ref)) then "&amp;ref=" || encode-for-uri($ref) else "")
                                                 || (if (exists($start)) then "&amp;start=" || encode-for-uri($start) else "")
                                                 || (if (exists($end)) then "&amp;end=" || encode-for-uri($end) else "")
-                                                || (if (exists($down-param)) then "&amp;down=" || $down else ""),
+                                                || (if (exists($down-param)) then "&amp;down=" || $down else "")
+                                                || (if ($tree != "division") then "&amp;tree=" || encode-for-uri($tree) else ""),
                                             "resource":
                                                 map:merge((
                                                     map {
@@ -538,6 +560,14 @@ declare %private function dts:ref-citable-unit($doc as document-node(), $ref as 
     let $node := dts:resolve-ref-node($doc, $ref)
     return
         if (empty($node)) then ()
+        else if ($node instance of element(tei:pb)) then
+            map {
+                "identifier": dts:get-identifier($node),
+                "@type": "CitableUnit",
+                "level": 1,
+                "citeType": "Page",
+                "dublinCore": map { "title": dts:heading(head(($node/@n, $node/@facs)), $odd) }
+            }
         else
             map {
                 "identifier": dts:get-identifier($node),
@@ -716,21 +746,57 @@ declare %private function dts:cite-source($raw as item()?) as xs:string {
         if ($s = ("legacy", "compare")) then $s else "odd"
 };
 
+(:~ True if features.dts.citeType includes Page. :)
+declare %private function dts:page-tree-enabled() as xs:boolean {
+    $dts-config:cite-types = "Page"
+};
+
+(:~ Normalize DTS tree param: empty → division. :)
+declare %private function dts:tree-id($raw as item()?) as xs:string {
+    let $s := normalize-space(string(($raw, "")[1]))
+    return
+        if ($s = "") then "division" else $s
+};
+
+(:~ Validate tree id against configured cite types; error on unknown / disabled page. :)
+declare %private function dts:require-tree($tree as xs:string) as empty-sequence() {
+    if ($tree = "division") then
+        ()
+    else if ($tree = "page") then
+        if (dts:page-tree-enabled()) then ()
+        else error($errors:NOT_FOUND, "Citation tree not available: page")
+    else
+        error($errors:NOT_FOUND, "Unknown citation tree: " || $tree)
+};
+
 (:~ Build citationTrees (and optional citationTreesOdd when citeSource=compare). :)
 declare %private function dts:citation-trees($doc as document-node(), $source as xs:string) as map(*) {
     let $legacy-trees :=
         array {
             map {
                 "@type": "CitationTree",
+                "identifier": "division",
                 "citeStructure": array { dts:cite-structure-legacy($doc//tei:body) }
             }
         }
     let $odd-trees :=
         array {
-            map {
-                "@type": "CitationTree",
-                "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
-            }
+            if ($dts-config:cite-types = "Division") then
+                map {
+                    "@type": "CitationTree",
+                    "identifier": "division",
+                    "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
+                }
+            else
+                (),
+            if (dts:page-tree-enabled()) then
+                map {
+                    "@type": "CitationTree",
+                    "identifier": "page",
+                    "citeStructure": array { dts:cite-structure-from-odd(dts:page-cite-structures($doc)) }
+                }
+            else
+                ()
         }
     return
         switch ($source)
@@ -766,6 +832,19 @@ declare %private function dts:cite-odd($doc as document-node()) as node()* {
     for $node in $content
     return
         $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+};
+
+(:~ Run dts.odd (mode dts-cite-pages) → flat Page citeStructure from tei:pb. :)
+declare %private function dts:cite-odd-pages($doc as document-node()) as node()* {
+    let $content := $doc//tei:text
+    for $node in $content
+    return
+        $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite-pages" }, "dts.odd")
+};
+
+(:~ All Page citeStructure nodes from dts-cite-pages (flat list). :)
+declare %private function dts:page-cite-structures($doc as document-node()) as element(citeStructure)* {
+    dts:cite-odd-pages($doc)/descendant-or-self::citeStructure[@citeType = "Page"]
 };
 
 (:~ Root citeStructure element(s) from an ODD transform result. :)
@@ -805,6 +884,49 @@ declare %private function dts:navigation-members-odd($doc as document-node(), $o
         dts:citable-units-from-odd($sections, $doc, $odd, $down, 1, ())
 };
 
+(:~ Flat page members from dts-cite-pages (tei:pb). :)
+declare %private function dts:navigation-members-pages($doc as document-node(), $odd as xs:string, $down as xs:int) {
+    let $pages := dts:page-cite-structures($doc)
+    return
+        dts:citable-units-from-odd($pages, $doc, $odd, $down, 1, ())
+};
+
+declare %private function dts:navigation-by-ref-pages(
+    $doc as document-node(),
+    $odd as xs:string,
+    $ref as xs:string,
+    $down-param as xs:anyAtomicType?,
+    $down as xs:int
+) as array(*) {
+    let $pages := dts:page-cite-structures($doc)
+    let $cs := dts:find-cite-structure($pages, $ref)
+    return
+        if (empty($cs)) then array { }
+        else if (empty($down-param)) then array { }
+        else if ($down = 0) then
+            array { dts:citable-units-from-odd($pages, $doc, $odd, 1, 1, ()) }
+        else
+            array { dts:citable-units-from-odd($cs, $doc, $odd, $down, 1, ()) }
+};
+
+declare %private function dts:navigation-range-pages(
+    $doc as document-node(),
+    $odd as xs:string,
+    $start as xs:string,
+    $end as xs:string,
+    $down as xs:int
+) {
+    let $pages := dts:page-cite-structures($doc)
+    let $start-cs := dts:find-cite-structure($pages, $start)
+    let $end-cs := dts:find-cite-structure($pages, $end)
+    return
+        if (empty($start-cs) or empty($end-cs)) then ()
+        else
+            let $range := $pages[. is $start-cs or (. >> $start-cs and not(. >> $end-cs))]
+            return
+                dts:citable-units-from-odd($range, $doc, $odd, $down, 1, ())
+};
+
 (:~ Flatten dts.odd citeStructure output into CitableUnit maps, honouring $down depth. :)
 declare %private function dts:citable-units-from-odd(
     $nodes as element(citeStructure)*,
@@ -827,7 +949,7 @@ declare %private function dts:citable-units-from-odd(
                 "dublinCore": map {
                     "title":
                         if (exists($tei-node)) then
-                            dts:heading(head(($tei-node/tei:head, $tei-node/@n)), $odd)
+                            dts:heading(head(($tei-node/tei:head, $tei-node/@n, $tei-node/@facs)), $odd)
                         else
                             ()
                 }

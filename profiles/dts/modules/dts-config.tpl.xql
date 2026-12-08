@@ -36,3 +36,14 @@ declare variable $dts-config:members := map {
 declare variable $dts-config:page-size := 10;
 
 declare variable $dts-config:import-collection := $config:data-default || "/playground";
+
+(:~ Enabled citation tree types from features.dts.citeType; default Division only. :)
+declare variable $dts-config:cite-types as xs:string* :=
+    let $types := (
+        [% for $t in $context?features?dts?citeType?* %]
+        "[[ $t ]]",
+        [% endfor %]
+        ()
+    )
+    return
+        if (exists($types)) then $types else "Division";

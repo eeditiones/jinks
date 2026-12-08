@@ -170,8 +170,11 @@
                     {
                         "name": "tree",
                         "in": "query",
-                        "schema": { "type": "string" },
-                        "description": "CitationTree identifier when using non-default tree"
+                        "schema": {
+                            "type": "string",
+                            "enum": ["division", "page"]
+                        },
+                        "description": "CitationTree identifier. Default division. page requires features.dts.citeType to include Page; unknown or disabled trees return 404."
                     },
                     {
                         "name": "mediaType",
@@ -203,7 +206,7 @@
                         "description": "Document or fragment (TEI/XML by default; Link header points to collection)"
                     },
                     "400": { "description": "Missing resource or invalid parameter combination (ref with start/end; start without end or vice versa)" },
-                    "404": { "description": "Resource or fragment not found" }
+                    "404": { "description": "Resource, fragment, or citation tree not found" }
                 }
             }
         },
@@ -251,8 +254,11 @@
                     {
                         "name": "tree",
                         "in": "query",
-                        "schema": { "type": "string" },
-                        "description": "CitationTree identifier for non-default tree"
+                        "schema": {
+                            "type": "string",
+                            "enum": ["division", "page"]
+                        },
+                        "description": "CitationTree identifier selecting which members to return. Omitted/empty/division → Division members from dts.odd. tree=page → flat Page members from tei:pb (requires features.dts.citeType to include Page). Unknown or disabled trees return 404."
                     },
                     {
                         "name": "page",
@@ -279,7 +285,7 @@
                         "description": "Navigation (application/ld+json) with resource, optional ref/start/end, member array"
                     },
                     "400": { "description": "Missing resource; ref with start/end; start without end or vice versa" },
-                    "404": { "description": "Resource or ref/start/end not found" }
+                    "404": { "description": "Resource, ref/start/end, or citation tree not found" }
                 }
             }
         },

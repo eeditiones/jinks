@@ -22,6 +22,7 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 ```json
 "features": {
     "dts": {
+        "citeType": ["Division", "Page"],
         "member": [
             {
                 "id": "texts",
@@ -43,6 +44,10 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
     }
 }
 ```
+
+`citeType` (optional, default `["Division"]`) selects which CitationTrees to advertise.
+Include `"Page"` to expose a flat tree of `tei:pb` units (`identifier` `page`); Navigation
+members for that tree are selected with `tree=page`.
 
 ### Collection options
 
@@ -109,7 +114,7 @@ For guidance on preparing TEI-XML documents so they serve correctly through the 
 
 How to prepare TEI-XML documents and define collections so they serve correctly
 through the **Distributed Text Services (DTS) v1.0 API** provided by this profile
-in TEI Publisher 10.
+in TEI Publisher.
 
 > **Scope and currency.** This guide is based on a reading of the jinks `dts`
 > profile source on the `main` branch (profile version `1.0.0`) and the
@@ -137,7 +142,9 @@ it does **not** use XPath-based citation declarations. The relevant consequences
 - The depth of `<div>` nesting becomes the depth of the citation tree.
 - The recursion descends **only** through `tei:div` — no other elements are
   treated as citable (see [Section 5](#5-limitations-and-gotchas)).
-- The `citeType` is currently **hardcoded to `"Division"`** at every level.
+- By default `citeType` is **`"Division"`** (nested `tei:div` hierarchy).
+  Configure `features.dts.citeType` with `"Page"` as well to advertise a second,
+  flat citation tree built from `tei:pb`.
 
 ### Identifiers
 
@@ -154,7 +161,7 @@ Document and Navigation endpoints (`ref`, `start`, `end`) is done via
 
 > **Rule:** Put an `@xml:id` on **every** `<div>` you want to be citable or
 > navigable. The `@xml:id` values *are* your DTS citation identifiers. Make them
-> meaningful and stable (e.g. `C1.E2`). They only need to be unique within the
+> meaningful and stable (e.g. `C1.E2`). They MUST be unique within the
 > document.
 
 ### Titles
@@ -212,7 +219,7 @@ A minimal but complete document that serves cleanly through all endpoints:
 
 | Element / attribute | Role in the DTS API |
 |---|---|
-| `<text>/<body>` | Required entry point. The citation tree is generated from `$doc//tei:body`. |
+| `<text>` | Required entry point. The citation tree is generated starting from the `$doc//tei:text` when using ODD processing and from `$doc//tei:body` in legacy pipeline. |
 | `<div>` nesting | Defines the citation hierarchy. One `<div>` per citable level. |
 | `@xml:id` on each `<div>` | Becomes the `CitableUnit` `identifier` / DTS reference string. Stable, meaningful, unique within the document. |
 | `<head>` on each `<div>` | Becomes the unit’s `dublinCore.title` in Navigation responses (rendered via ODD `toc` mode). |
@@ -220,14 +227,20 @@ A minimal but complete document that serves cleanly through all endpoints:
 
 ### Encoding constraint
 
-Use `<div>` for **every** citable level. Verse/line citation
-(`<lg>`/`<l>`), paragraph-level citation (`<p>`/`<ab>`), and page/milestone-based
-citation (`<pb/>`) are **not** turned into citable units by the current code. If
-you need those levels, model them as nested `<div>`s or extend the profile.
 
-This is a deliberate divergence from the spec’s flexibility: the DTS spec is
-structure-agnostic, and the spec-aligned TEI approach would use `tei:citeStructure`
-with `@match` XPath. The profile does not implement that path.
+The DTS spec is structure-agnostic, and the spec-aligned TEI approach would use `tei:citeStructure`
+with `@match` XPath. The profile does not implement that path at this point.
+
+ODD-backed processing is currently the most flexible option to cover a broad range of documents and encoding flavours.
+
+#### citeType="Division"
+
+Use `<div>` for **every** citable level. Verse/line citation
+(`<lg>`/`<l>`), paragraph-level citation (`<p>`/`<ab>`), are **not** turned into citable units by the current code. If you need those levels, extend the ODD rules to include them (or model them as nested `<div>`s when using the legacy pipeline).
+
+#### citeType="Page"
+
+Page/milestone-based citation (`<pb/>`).
 
 ---
 
@@ -271,13 +284,15 @@ You declare it in `config.json` under `features.dts.member` (see [Configuration]
 ## 5. Limitations and gotchas
 
 - **`nav=parents`** on the Collection endpoint returns an incorrect member list.
-- **Multiple citation trees** (the `tree` parameter) are defined in the spec but
-  **not implemented**. Do not plan an encoding that depends on serving more than
-  one citation tree for the same text (e.g. both page-based and chapter-based).
+- **Multiple citation trees:** when `features.dts.citeType` includes both
+  `"Division"` and `"Page"`, resources expose two CitationTrees (`identifier`
+  `division` and `page`). Navigation/Document accept `tree=division` (default)
+  or `tree=page`; Page units come from `tei:pb` (`@xml:id` or `exist:` fallback;
+  title from `@n` then `@facs`). Unknown or disabled tree ids return 404.
 - **Navigation pagination** is not yet functional — relevant if any single `<div>`
   has a very large number of child `<div>`s.
-- **Only `<div>` is citable.** Line-, paragraph-, and milestone-level citation are
-  not supported without extending the profile.
+- **Primary citable units are `<div>` (Division) and optionally `<pb>` (Page).**
+  Line- and paragraph-level citation are not supported without extending the profile.
 - **Unstable ids without `@xml:id`.** Omitting `@xml:id` yields `exist:`-prefixed
   internal node ids that can change on re-indexing.
 
