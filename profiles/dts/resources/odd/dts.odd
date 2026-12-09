@@ -31,32 +31,32 @@
           - text/front/body/back often lack @xml:id; MyDapytains would require a non-empty @use.
         -->
         <encodingDesc>
-            <refsDecl n="division" default="true">
-                <citeStructure unit="Division" match="//text" use="@xml:id">
-                    <citeStructure unit="Division" match="front" use="@xml:id">
-                        <citeStructure unit="Division" match="div" use="@xml:id">
-                            <citeStructure unit="Division" match="div" use="@xml:id">
-                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+            <refsDecl n="pb-division" default="true">
+                <citeStructure unit="main" match="//text" use="@xml:id">
+                    <citeStructure unit="front-matter" match="front" use="@xml:id">
+                        <citeStructure unit="division" match="div" use="@xml:id">
+                            <citeStructure unit="division-sub1" match="div" use="@xml:id">
+                                <citeStructure unit="division-sub2" match="div" use="@xml:id"/>
                             </citeStructure>
                         </citeStructure>
                     </citeStructure>
-                    <citeStructure unit="Division" match="body" use="@xml:id">
-                        <citeStructure unit="Division" match="div" use="@xml:id">
-                            <citeStructure unit="Division" match="div" use="@xml:id">
-                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+                    <citeStructure unit="main-matter" match="body" use="@xml:id">
+                        <citeStructure unit="division" match="div" use="@xml:id">
+                            <citeStructure unit="division-sub1" match="div" use="@xml:id">
+                                <citeStructure unit="division-sub2" match="div" use="@xml:id"/>
                             </citeStructure>
                         </citeStructure>
                     </citeStructure>
-                    <citeStructure unit="Division" match="back" use="@xml:id">
-                        <citeStructure unit="Division" match="div" use="@xml:id">
-                            <citeStructure unit="Division" match="div" use="@xml:id">
-                                <citeStructure unit="Division" match="div" use="@xml:id"/>
+                    <citeStructure unit="back-matter" match="back" use="@xml:id">
+                        <citeStructure unit="division" match="div" use="@xml:id">
+                            <citeStructure unit="division-sub1" match="div" use="@xml:id">
+                                <citeStructure unit="division-sub2" match="div" use="@xml:id"/>
                             </citeStructure>
                         </citeStructure>
                     </citeStructure>
                 </citeStructure>
             </refsDecl>
-            <refsDecl n="page">
+            <refsDecl n="pb-page">
                 <citeStructure unit="Page" match="//text//dap:self-closing(pb)" use="@xml:id"/>
             </refsDecl>
         </encodingDesc>
@@ -66,6 +66,7 @@
             <change when="2026-03-08">Emit identifier from @xml:id for navigation members.</change>
             <change when="2026-03-08">Add dts-cite-pages mode for flat tei:pb → citeType=Page.</change>
             <change when="2026-12-08">Document refsDecl equivalents for division and page trees in teiHeader.</change>
+            <change when="2026-12-09">Rename CitationTree ids to pb-division and pb-page.</change>
         </revisionDesc>
     </teiHeader>
     <text>
