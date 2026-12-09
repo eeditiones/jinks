@@ -532,23 +532,52 @@ declare %private function dts:ref-citable-unit($doc as document-node(), $ref as 
     let $node := dts:resolve-ref-node($doc, $ref)
     return
         if (empty($node)) then ()
-        else if ($node instance of element(tei:pb)) then
-            map {
-                "identifier": dts:get-identifier($node),
-                "@type": "CitableUnit",
-                "level": 1,
-                "citeType": "Page",
-                "dublinCore": map { "title": dts:heading(head(($node/@n, $node/@facs)), $odd) }
-            }
         else
-            map {
-                "identifier": dts:get-identifier($node),
-                "@type": "CitableUnit",
-                "level": count($node/ancestor::tei:div) + 1,
-                "parent": dts:get-identifier($node/parent::tei:div),
-                "citeType": "Division",
-                "dublinCore": map { "title": dts:heading(head(($node/tei:head, $node/@n)), $odd) }
-            }
+            (: Prefer citeStructure from either tree so nested page units keep correct citeType/level/parent. :)
+            let $cs :=
+                head((
+                    dts:find-cite-structure(dts:page-tree-roots($doc), $ref),
+                    dts:find-cite-structure(dts:cite-structure-roots(dts:cite-odd($doc)), $ref)
+                ))
+            return
+                if (exists($cs)) then
+                    let $level := max((1, count($cs/ancestor::citeStructure) + 1))
+                    let $parent := $cs/parent::citeStructure/@identifier/string()
+                    let $identifier := string($cs/@identifier)
+                    return
+                        map:merge((
+                            map {
+                                "identifier": $identifier,
+                                "@type": "CitableUnit",
+                                "level": $level,
+                                "citeType": string(($cs/@citeType, "Division")[1]),
+                                "dublinCore": map {
+                                    "title":
+                                        dts:heading(
+                                            head(($node/tei:head, $node/@n, $node/@facs)),
+                                            $odd
+                                        )
+                                }
+                            },
+                            (if (exists($parent) and $parent != "") then map { "parent": $parent } else ())
+                        ))
+                else if ($node instance of element(tei:pb)) then
+                    map {
+                        "identifier": dts:get-identifier($node),
+                        "@type": "CitableUnit",
+                        "level": 1,
+                        "citeType": "page",
+                        "dublinCore": map { "title": dts:heading(head(($node/@n, $node/@facs)), $odd) }
+                    }
+                else
+                    map {
+                        "identifier": dts:get-identifier($node),
+                        "@type": "CitableUnit",
+                        "level": count($node/ancestor::tei:div) + 1,
+                        "parent": dts:get-identifier($node/parent::tei:div),
+                        "citeType": "Division",
+                        "dublinCore": map { "title": dts:heading(head(($node/tei:head, $node/@n)), $odd) }
+                    }
 };
 
 declare %private function dts:resolve-ref-node($doc as document-node(), $ref as xs:string) as element()? {
@@ -750,7 +779,7 @@ declare %private function dts:citation-trees($doc as document-node()) as map(*) 
                 map {
                     "@type": "CitationTree",
                     "identifier": "pb-page",
-                    "citeStructure": array { dts:cite-structure-from-odd(dts:page-cite-structures($doc)) }
+                    "citeStructure": array { dts:cite-structure-from-odd(dts:page-tree-roots($doc)) }
                 }
             else
                 ()
@@ -766,7 +795,7 @@ declare %private function dts:cite-odd($doc as document-node()) as node()* {
         $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
 };
 
-(:~ Run dts.odd (mode dts-cite-pages) → flat Page citeStructure from tei:pb. :)
+(:~ Run dts.odd (mode dts-cite-pages) → nested page citeStructure tree (pb → p|lb|l). :)
 declare %private function dts:cite-odd-pages($doc as document-node()) as node()* {
     let $content := $doc//tei:text
     for $node in $content
@@ -774,9 +803,19 @@ declare %private function dts:cite-odd-pages($doc as document-node()) as node()*
         $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite-pages" }, "dts.odd")
 };
 
-(:~ All Page citeStructure nodes from dts-cite-pages (flat list). :)
-declare %private function dts:page-cite-structures($doc as document-node()) as element(citeStructure)* {
-    dts:cite-odd-pages($doc)/descendant-or-self::citeStructure[@citeType = "Page"]
+(:~
+ : Top-level page citeStructure nodes from dts-cite-pages.
+ : Prefer direct children of the <pages> wrapper so nested paragraph/line/verse
+ : remain under each page rather than being flattened.
+ :)
+declare %private function dts:page-tree-roots($doc as document-node()) as element(citeStructure)* {
+    let $transformed := dts:cite-odd-pages($doc)
+    let $pages-wrap := $transformed/descendant-or-self::pages[1]
+    return
+        if (exists($pages-wrap)) then
+            $pages-wrap/citeStructure
+        else
+            dts:cite-structure-roots($transformed)
 };
 
 (:~ Root citeStructure element(s) from an ODD transform result. :)
@@ -816,11 +855,11 @@ declare %private function dts:navigation-members-odd($doc as document-node(), $o
         dts:citable-units-from-odd($sections, $doc, $odd, $down, 1, ())
 };
 
-(:~ Flat page members from dts-cite-pages (tei:pb). :)
+(:~ Nested page-tree members from dts-cite-pages (pb with optional p/lb/l children). :)
 declare %private function dts:navigation-members-pages($doc as document-node(), $odd as xs:string, $down as xs:int) {
-    let $pages := dts:page-cite-structures($doc)
+    let $roots := dts:page-tree-roots($doc)
     return
-        dts:citable-units-from-odd($pages, $doc, $odd, $down, 1, ())
+        dts:citable-units-from-odd($roots, $doc, $odd, $down, 1, ())
 };
 
 declare %private function dts:navigation-by-ref-pages(
@@ -830,15 +869,28 @@ declare %private function dts:navigation-by-ref-pages(
     $down-param as xs:anyAtomicType?,
     $down as xs:int
 ) as array(*) {
-    let $pages := dts:page-cite-structures($doc)
-    let $cs := dts:find-cite-structure($pages, $ref)
+    let $roots := dts:page-tree-roots($doc)
+    let $cs := dts:find-cite-structure($roots, $ref)
     return
         if (empty($cs)) then array { }
         else if (empty($down-param)) then array { }
         else if ($down = 0) then
-            array { dts:citable-units-from-odd($pages, $doc, $odd, 1, 1, ()) }
+            let $parent := $cs/parent::citeStructure
+            let $siblings := if (exists($parent)) then $parent/citeStructure else $roots
+            let $level := max((1, count($siblings[1]/ancestor::citeStructure) + 1))
+            let $parent-id := if (exists($parent)) then string($parent/@identifier) else ()
+            return
+                array {
+                    dts:citable-units-from-odd($siblings, $doc, $odd, 1, $level, $parent-id)
+                }
         else
-            array { dts:citable-units-from-odd($cs, $doc, $odd, $down, 1, ()) }
+            let $member-level := max((1, count($cs/ancestor::citeStructure) + 1))
+            let $parent-id :=
+                if (exists($cs/parent::citeStructure)) then string($cs/parent::citeStructure/@identifier) else ()
+            return
+                array {
+                    dts:citable-units-from-odd($cs, $doc, $odd, $down, $member-level, $parent-id)
+                }
 };
 
 declare %private function dts:navigation-range-pages(
@@ -848,15 +900,23 @@ declare %private function dts:navigation-range-pages(
     $end as xs:string,
     $down as xs:int
 ) {
-    let $pages := dts:page-cite-structures($doc)
-    let $start-cs := dts:find-cite-structure($pages, $start)
-    let $end-cs := dts:find-cite-structure($pages, $end)
+    let $roots := dts:page-tree-roots($doc)
+    let $start-cs := dts:find-cite-structure($roots, $start)
+    let $end-cs := dts:find-cite-structure($roots, $end)
     return
         if (empty($start-cs) or empty($end-cs)) then ()
         else
-            let $range := $pages[. is $start-cs or (. >> $start-cs and not(. >> $end-cs))]
+            let $parent := $start-cs/parent::citeStructure
+            let $range :=
+                if (exists($parent)) then
+                    $parent/citeStructure[. is $start-cs or (. >> $start-cs and not(. >> $end-cs))]
+                else
+                    $roots[. is $start-cs or (. >> $start-cs and not(. >> $end-cs))]
+            let $level := max((1, count($start-cs/ancestor::citeStructure) + 1))
+            let $parent-id := if (exists($parent)) then string($parent/@identifier) else ()
+            for $cs in $range
             return
-                dts:citable-units-from-odd($range, $doc, $odd, $down, 1, ())
+                dts:citable-units-from-odd($cs, $doc, $odd, $down, $level, $parent-id)
 };
 
 (:~ Flatten dts.odd citeStructure output into CitableUnit maps, honouring $down depth. :)

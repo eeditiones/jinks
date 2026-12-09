@@ -361,9 +361,10 @@ function initializeDTSClient() {
             const pageTree = citationTrees.find((t) => t.identifier === 'pb-page');
             if (pageTree) {
                 try {
+                    // down=3: page + nested paragraph/line/verse levels from dts-cite-pages
                     const pageUrl = expandUriTemplate(navigationUrlTemplate, {
                         resource: documentId,
-                        down: 1,
+                        down: 3,
                         tree: 'pb-page'
                     });
                     const pageResponse = await fetch(pageUrl, {
