@@ -204,6 +204,32 @@ main > details {
     border-color: var(--jinks-colors-200);
 }
 
+.structure-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 2px;
+    padding: 2px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--jinks-colors-500);
+    cursor: pointer;
+    vertical-align: middle;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.structure-action-btn:hover {
+    color: var(--jinks-colors-700);
+    background-color: var(--jinks-colors-50);
+    border-color: var(--jinks-colors-100);
+}
+
+.structure-copy-btn.copied {
+    color: var(--jinks-colors-700);
+    background-color: var(--jinks-colors-100);
+}
+
 /* Error display */
 .dts-error {
     padding: var(--s0);

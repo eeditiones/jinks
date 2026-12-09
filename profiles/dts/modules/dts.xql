@@ -329,7 +329,11 @@ declare function dts:document($request as map(*)) {
                     let $collection := dts:collection-by-id($dts-config:members, substring-before($resource, "/"), (), false())
                     let $doc := doc($collection?path || "/" || substring-after($resource, "/"))
                     let $mediaType := $request?parameters?mediaType
-                    let $parsedMediaType := tokenize(($mediaType, "application/xml")[1], ";")
+                    let $parsedMediaType :=
+                        for $part in tokenize(($mediaType, "application/xml")[1], ";")
+                        return normalize-space($part)
+                    let $primaryType := ($parsedMediaType[1], "application/xml")[1]
+                    let $is-print := $parsedMediaType = "media=print"
                     return
                         if (empty($collection) or empty($doc)) then
                             router:response(404, "text/plain", "Resource not found")
@@ -348,33 +352,32 @@ declare function dts:document($request as map(*)) {
                                         if ($xml instance of document-node()) then
                                             let $config := tpu:parse-pi($xml, ())
                                             let $output :=
-                                                switch ($parsedMediaType[1])
+                                                switch ($primaryType)
                                                     case "text/html" return
                                                         let $html :=
-                                                            if ($parsedMediaType[3] = "media=print") then
+                                                            if ($is-print) then
                                                                 $pm-config:print-transform($xml, map { "root": root($xml) }, $config?odd)
                                                             else
                                                                 $pm-config:web-transform($xml, map { "root": root($xml), "webcomponents": 7 }, $config?odd)
                                                         return dts:postprocess-html($html)
                                                     case "application/epub+zip" return $pm-config:epub-transform($xml, map { "root": root($xml) }, $config?odd)
                                                     default return dts:check-pi(root($xml))
-                                            let $content-type := if ($parsedMediaType[1] = "application/xml" or $parsedMediaType[1] = "") then "application/tei+xml" else $parsedMediaType[1]
-                                            return router:response(200, $content-type, $output)
+                                            return router:response(200, dts:response-content-type($primaryType), $output)
                                         else if (exists($xml)) then
                                             let $output :=
-                                                switch ($parsedMediaType[1])
+                                                switch ($primaryType)
                                                     case "text/html" return
                                                         let $config := tpu:parse-pi(root($xml[1]), ())
                                                         let $fragments :=
                                                             for $node in $xml
                                                             return $pm-config:web-transform($node, map { "root": root($node) }, $config?odd)
+                                                        let $body :=
+                                                            if (count($xml) > 1) then
+                                                                <div xmlns="http://www.w3.org/1999/xhtml">{$fragments}</div>
+                                                            else
+                                                                $fragments
                                                         return
-                                                            dts:postprocess-html(
-                                                                if (count($xml) > 1) then
-                                                                    <div xmlns="http://www.w3.org/1999/xhtml">{$fragments}</div>
-                                                                else
-                                                                    $fragments
-                                                            )
+                                                            dts:postprocess-html(dts:wrap-html-fragment($body))
                                                     default return
                                                         document {
                                                             <TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -383,10 +386,38 @@ declare function dts:document($request as map(*)) {
                                                                 </dts:wrapper>
                                                             </TEI>
                                                         }
-                                            let $content-type := if ($parsedMediaType[1] = "text/html") then "text/html" else "application/tei+xml"
-                                            return router:response(200, $content-type, $output)
+                                            return router:response(200, dts:response-content-type($primaryType), $output)
                                         else
                                             router:response(404, "text/plain", "Fragment not found"))
+};
+
+(:~
+ : Media type passed to router:response. Keep HTML as bare "text/html": Roaster
+ : chooses the serializer with ends-with($type, "/html"), so adding
+ : "; charset=utf-8" would force method "text" and strip markup. Charset for
+ : browsers is declared via <meta charset="utf-8"> (postprocess / fragment wrap).
+ :)
+declare %private function dts:response-content-type($primaryType as xs:string) as xs:string {
+    switch ($primaryType)
+        case "text/html" return "text/html"
+        case "application/xml" return "application/tei+xml"
+        case "" return "application/tei+xml"
+        default return $primaryType
+};
+
+(:~
+ : Wrap a bare HTML fragment in a minimal document with charset so browsers
+ : decode UTF-8 correctly when Content-Type is only text/html (no charset).
+ :)
+declare %private function dts:wrap-html-fragment($nodes as node()*) as node()* {
+    if (exists($nodes[self::html])) then
+        $nodes
+    else
+        (: head/meta charset is injected by dts:postprocess-html :)
+        <html>
+            <head/>
+            <body>{$nodes}</body>
+        </html>
 };
 
 (:~ 

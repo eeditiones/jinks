@@ -425,7 +425,7 @@ function initializeDTSClient() {
             const treeSections = treesWithMembers.map((tree) => `
                 <section class="structure-tree" data-tree="${tree.id}">
                     <h5 class="structure-tree-id">${tree.id}</h5>
-                    ${buildHierarchicalStructure(tree.members)}
+                    ${buildHierarchicalStructure(tree.members, tree.id)}
                 </section>
             `).join('');
             structureHtml = `
@@ -455,9 +455,98 @@ function initializeDTSClient() {
                 ${structureHtml}
             </div>
         `;
+        bindStructureActions(asideElement);
     }
 
-    function buildHierarchicalStructure(citableUnits) {
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    const STRUCTURE_HTML_MEDIA_TYPE = 'text/html; charset=utf-8';
+
+    function structureIdentifierControls(identifier, treeId) {
+        if (!identifier) return '';
+        const safeId = escapeHtml(identifier);
+        const safeTree = treeId && treeId !== 'division' ? escapeHtml(treeId) : '';
+        const treeAttr = safeTree ? ` data-tree="${safeTree}"` : '';
+        return `
+            <span class="structure-identifier" data-ref="${safeId}"${treeAttr} title="Click to view fragment">${safeId}</span>
+            <button type="button" class="structure-action-btn structure-html-btn" data-identifier="${safeId}"${treeAttr} title="View as HTML" aria-label="View ${safeId} as HTML">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M14 4.5V11h-1V4.5h-2A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v9H2V2a2 2 0 0 1 2-2h5.5zm-9.736 7.35v3.999h-.791v-1.714H1.79v1.714H1V11.85h.791v1.626h1.682V11.85h.79Zm2.251.662v3.337h-.794v-3.337H4.588v-.662h3.064v.662zm2.176 3.337v-2.66h.038l.952 2.159h.516l.946-2.16h.038v2.661h.715V11.85h-.8l-1.14 2.596H9.93L8.79 11.85h-.805v3.999zm4.71-.674h1.696v.674H12.61V11.85h.79v3.325Z"/>
+                </svg>
+            </button>
+            <button type="button" class="structure-action-btn structure-copy-btn" data-identifier="${safeId}"${treeAttr} title="Copy document request URL" aria-label="Copy document request for ${safeId}">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                </svg>
+            </button>
+        `;
+    }
+
+    function buildDocumentFragmentUrl(identifier, treeId, mediaType = 'application/tei+xml') {
+        if (!window.currentDocumentUrlTemplate || !identifier) return null;
+        const resourceMatch = window.currentDocumentUrlTemplate.match(/resource=([^&{]+)/);
+        if (!resourceMatch) return null;
+        const variables = {
+            resource: resourceMatch[1],
+            ref: identifier,
+            mediaType: mediaType
+        };
+        if (treeId && treeId !== 'division') {
+            variables.tree = treeId;
+        }
+        const expandedUrl = expandUriTemplate(window.currentDocumentUrlTemplate, variables);
+        return new URL(expandedUrl, window.location.origin).href;
+    }
+
+    function bindStructureActions(root) {
+        root.querySelectorAll('.structure-identifier[data-ref]').forEach((el) => {
+            el.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                requestDocumentFragment(el.getAttribute('data-ref'), el.getAttribute('data-tree'));
+            });
+        });
+        root.querySelectorAll('.structure-html-btn[data-identifier]').forEach((btn) => {
+            btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                requestDocumentFragment(
+                    btn.getAttribute('data-identifier'),
+                    btn.getAttribute('data-tree'),
+                    STRUCTURE_HTML_MEDIA_TYPE
+                );
+            });
+        });
+        root.querySelectorAll('.structure-copy-btn[data-identifier]').forEach((btn) => {
+            btn.addEventListener('click', async (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const identifier = btn.getAttribute('data-identifier');
+                const url = buildDocumentFragmentUrl(identifier, btn.getAttribute('data-tree'));
+                if (!url) return;
+                try {
+                    await navigator.clipboard.writeText(url);
+                    btn.classList.add('copied');
+                    btn.title = 'Copied!';
+                    setTimeout(() => {
+                        btn.classList.remove('copied');
+                        btn.title = 'Copy document request URL';
+                    }, 1200);
+                } catch (error) {
+                    console.error('DTS Client: Failed to copy document request:', error);
+                }
+            });
+        });
+    }
+
+    function buildHierarchicalStructure(citableUnits, treeId = 'division') {
         if (!citableUnits.length) return '<p>No structure information available</p>';
 
         const byParent = new Map();
@@ -472,16 +561,18 @@ function initializeDTSClient() {
             if (!units || units.length === 0) return '';
             let html = '';
             units.forEach((unit) => {
+                // Titles are HTML fragments from ODD toc mode — insert as markup, not escaped text
                 const title = resolveDublinCoreValue(unit.dublinCore?.title) || 'Untitled';
                 const identifier = unit.identifier || '';
                 const level = unit.level || 1;
                 const children = identifier ? (byParent.get(identifier) || []) : [];
+                const idControls = structureIdentifierControls(identifier, treeId);
                 if (children.length > 0) {
                     html += `
                     <details class="structure-details level-${level}">
                         <summary class="structure-summary">
                             <span class="structure-title">${title}</span>
-                            ${identifier ? `<span class="structure-identifier" onclick="requestDocumentFragment('${identifier}')" title="Click to view fragment">${identifier}</span>` : ''}
+                            ${idControls}
                         </summary>
                         <div class="structure-children">${renderUnits(children)}</div>
                     </details>
@@ -490,7 +581,7 @@ function initializeDTSClient() {
                     html += `
                     <div class="structure-item level-${level}">
                         <span class="structure-title">${title}</span>
-                        ${identifier ? `<span class="structure-identifier" onclick="requestDocumentFragment('${identifier}')" title="Click to view fragment">${identifier}</span>` : ''}
+                        ${idControls}
                     </div>
                 `;
                 }
@@ -535,17 +626,11 @@ function initializeDTSClient() {
         }
     }
 
-    window.requestDocumentFragment = function(identifier) {
-        if (!window.currentDocumentUrlTemplate || !identifier) return;
+    window.requestDocumentFragment = function(identifier, treeId, mediaType) {
         try {
-            const resourceMatch = window.currentDocumentUrlTemplate.match(/resource=([^&{]+)/);
-            if (!resourceMatch) return;
-            const expandedUrl = expandUriTemplate(window.currentDocumentUrlTemplate, {
-                resource: resourceMatch[1],
-                ref: identifier,
-                mediaType: 'application/tei+xml'
-            });
-            window.open(expandedUrl, '_blank');
+            const url = buildDocumentFragmentUrl(identifier, treeId, mediaType);
+            if (!url) return;
+            window.open(url, '_blank');
         } catch (error) {
             console.error('DTS Client: Error requesting document fragment:', error);
         }
