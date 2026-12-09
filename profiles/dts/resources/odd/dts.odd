@@ -57,7 +57,11 @@
                 </citeStructure>
             </refsDecl>
             <refsDecl n="pb-page">
-                <citeStructure unit="Page" match="//text//dap:self-closing(pb)" use="@xml:id"/>
+                <citeStructure unit="page" match="//text//dap:self-closing(pb)" use="@xml:id">
+                    <citeStructure unit="paragraph" match=".//p" use="@xml:id"/>
+                    <citeStructure unit="line" match=".//lb" use="@xml:id"/>
+                    <citeStructure unit="verse" match=".//l" use="@xml:id"/>
+                </citeStructure>
             </refsDecl>
         </encodingDesc>
         <revisionDesc>
@@ -67,11 +71,12 @@
             <change when="2026-03-08">Add dts-cite-pages mode for flat tei:pb → citeType=Page.</change>
             <change when="2026-12-08">Document refsDecl equivalents for division and page trees in teiHeader.</change>
             <change when="2026-12-09">Rename CitationTree ids to pb-division and pb-page.</change>
+            <change when="2026-12-09">Nest paragraph/line/verse under page in dts-cite-pages mode.</change>
         </revisionDesc>
     </teiHeader>
     <text>
         <body>
-            <!-- Standalone. Division hierarchy: text → front|body|back → div. Page tree: .//pb. -->
+            <!-- Standalone. Division: text → front|body|back → div. Page: pb → p|lb|l within milestone chunk. -->
             <schemaSpec ident="dts" start="TEI">
                 <elementSpec ident="text" mode="add">
                     <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
@@ -116,7 +121,27 @@
                 <elementSpec ident="pb" mode="add">
                     <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
                         <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
-                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="page" identifier="[[id]]"/></pb:template>
+                        <param name="content" value="model:milestone-chunk(., //pb, ./ancestor::text)"/>
+                        <!-- Content is a reconstructed chunk so paragraph/line/verse become its children. -->
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="page" identifier="[[id]]">[[content]]</citeStructure></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="p" mode="add">
+                    <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="paragraph" identifier="[[id]]"/></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="lb" mode="add">
+                    <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="line" identifier="[[id]]"/></pb:template>
+                    </model>
+                </elementSpec>
+                <elementSpec ident="l" mode="add">
+                    <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
+                        <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
+                        <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="verse" identifier="[[id]]"/></pb:template>
                     </model>
                 </elementSpec>
             </schemaSpec>
