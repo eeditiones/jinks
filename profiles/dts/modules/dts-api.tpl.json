@@ -105,20 +105,6 @@
                             ],
                             "default": "children"
                         }
-                    },
-                    {
-                        "name": "citeSource",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "legacy",
-                                "odd",
-                                "compare"
-                            ],
-                            "default": "odd"
-                        },
-                        "description": "Experimental: which engine builds citationTrees on Resource responses (dts.odd by default; legacy div recursion; or both for comparison)"
                     }
                 ],
                 "responses": {
@@ -264,20 +250,6 @@
                         "name": "page",
                         "in": "query",
                         "schema": { "type": "integer" }
-                    },
-                    {
-                        "name": "citeSource",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "legacy",
-                                "odd",
-                                "compare"
-                            ],
-                            "default": "odd"
-                        },
-                        "description": "Experimental: which engine builds citationTrees (dts.odd by default; legacy div recursion; or both for comparison via citationTreesOdd)"
                     }
                 ],
                 "responses": {

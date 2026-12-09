@@ -168,7 +168,7 @@ declare function dts:collection($request as map(*)) {
                                         default return "text/html; charset=utf-8"
                             }
                         },
-                        dts:citation-trees(root($doc), dts:cite-source($request?parameters?citeSource)),
+                        dts:citation-trees(root($doc)),
                         dts:metadata($doc),
                         if ($nav-parents) then
                             map { "member": array { dts:as-collection-member($coll) } }
@@ -439,7 +439,6 @@ declare function dts:navigation($request as map(*)) {
     let $start := if (empty($raw-start) or string($raw-start) = "") then () else string($raw-start)
     let $raw-end := $request?parameters?end
     let $end := if (empty($raw-end) or string($raw-end) = "") then () else string($raw-end)
-    let $cite-source := dts:cite-source($request?parameters?citeSource)
     let $tree := dts:tree-id($request?parameters?tree)
     return
         if (empty($resource) or $resource = "") then
@@ -483,21 +482,12 @@ declare function dts:navigation($request as map(*)) {
                                         array { dts:navigation-range-pages($doc, $config?odd, $start, $end, $effective-down) }
                                     else
                                         array { dts:navigation-members-pages($doc, $config?odd, $effective-down) }
-                                else if ($cite-source = "legacy") then
-                                    if (exists($ref)) then
-                                        dts:navigation-by-ref($doc, $config?odd, $ref, $down-param, $effective-down)
-                                    else if (exists($start) and exists($end)) then
-                                        array { dts:navigation-range($doc, $config?odd, $start, $end, $effective-down) }
-                                    else
-                                        array { dts:navigation-tree($doc//tei:body/tei:div, $config?odd, $effective-down, 1) }
+                                else if (exists($ref)) then
+                                    dts:navigation-by-ref-odd($doc, $config?odd, $ref, $down-param, $effective-down)
+                                else if (exists($start) and exists($end)) then
+                                    array { dts:navigation-range-odd($doc, $config?odd, $start, $end, $effective-down) }
                                 else
-                                    (: odd (default) and compare: Division members from dts.odd :)
-                                    if (exists($ref)) then
-                                        dts:navigation-by-ref-odd($doc, $config?odd, $ref, $down-param, $effective-down)
-                                    else if (exists($start) and exists($end)) then
-                                        array { dts:navigation-range-odd($doc, $config?odd, $start, $end, $effective-down) }
-                                    else
-                                        array { dts:navigation-members-odd($doc, $config?odd, $effective-down) }
+                                    array { dts:navigation-members-odd($doc, $config?odd, $effective-down) }
                             let $resourceId := $collection?id || "/" || util:document-name($text)
                             return
                                 router:response(200, "application/ld+json",
@@ -524,7 +514,7 @@ declare function dts:navigation($request as map(*)) {
                                                         "navigation": dts:base-path() || "/navigation?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,down,tree,page}",
                                                         "document": dts:base-path() || "/document?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,tree,mediaType}"
                                                     },
-                                                    dts:citation-trees($doc, $cite-source),
+                                                    dts:citation-trees($doc),
                                                     dts:metadata($text)
                                                 )),
                                             "member": $member
@@ -536,55 +526,6 @@ declare function dts:navigation($request as map(*)) {
                                         ))
                                     ))
                                 )
-};
-
-(:~ When ref is present and down is not provided, return empty array; else siblings (down=0) or subtree (down>0 or -1). :)
-declare %private function dts:navigation-by-ref($doc as document-node(), $odd as xs:string, $ref as xs:string, $down-param as xs:anyAtomicType?, $down as xs:int) as array(*) {
-    let $node := dts:resolve-ref-node($doc, $ref)
-    return
-        if (empty($node)) then array { }
-        else if (empty($down-param)) then array { }
-        else if ($down = 0) then
-            array {
-                for $sibling in $node/parent::tei:div/tei:div
-                return map {
-                    "@type": "CitableUnit",
-                    "citeType": "Division",
-                    "level": count($sibling/ancestor::tei:div) + 1,
-                    "dublinCore": map { "title": dts:heading(head(($sibling/tei:head, $sibling/@n)), $odd) },
-                    "parent": dts:get-identifier($sibling/parent::tei:div),
-                    "identifier": dts:get-identifier($sibling)
-                }
-            }
-        else
-            array {
-                dts:ref-citable-unit($doc, $ref, $odd),
-                dts:navigation-tree($node/tei:div, $odd, $down, 1)
-            }
-};
-
-(:~ Return CitableUnits for all nodes in the range [start, end] inclusive, with optional subtree expansion. :)
-declare %private function dts:navigation-range($doc as document-node(), $odd as xs:string, $start as xs:string, $end as xs:string, $down as xs:int) {
-    let $start-node := dts:resolve-ref-node($doc, $start)
-    let $end-node := dts:resolve-ref-node($doc, $end)
-    return
-        if (empty($start-node) or empty($end-node)) then ()
-        else
-            let $range := ($start-node | $start-node/following-sibling::*[not(. >> $end-node)])
-            for $node in $range
-            return (
-                map {
-                    "@type": "CitableUnit",
-                    "citeType": "Division",
-                    "level": count($node/ancestor::tei:div) + 1,
-                    "dublinCore": map { "title": dts:heading(head(($node/tei:head, $node/@n)), $odd) },
-                    "parent": dts:get-identifier($node/parent::tei:div),
-                    "identifier": dts:get-identifier($node)
-                },
-                if ($down < 0 or $down > 1) then
-                    dts:navigation-tree($node/tei:div, $odd, $down, 2)
-                else ()
-            )
 };
 
 declare %private function dts:ref-citable-unit($doc as document-node(), $ref as xs:string, $odd as xs:string) as map(*)? {
@@ -770,13 +711,6 @@ declare function dts:import($request as map(*)) {
             response:set-status-code($response[1]/@status)
 };
 
-(:~ Normalize experimental citeSource param: odd (default), legacy, or compare. :)
-declare %private function dts:cite-source($raw as item()?) as xs:string {
-    let $s := lower-case(normalize-space(string(($raw, "")[1])))
-    return
-        if ($s = ("legacy", "compare")) then $s else "odd"
-};
-
 (:~ True if features.dts.tree includes pb-page. :)
 declare %private function dts:page-tree-enabled() as xs:boolean {
     $dts-config:trees = "pb-page"
@@ -800,18 +734,10 @@ declare %private function dts:require-tree($tree as xs:string) as empty-sequence
         error($errors:NOT_FOUND, "Unknown citation tree: " || $tree)
 };
 
-(:~ Build citationTrees (and optional citationTreesOdd when citeSource=compare). :)
-declare %private function dts:citation-trees($doc as document-node(), $source as xs:string) as map(*) {
-    let $legacy-trees :=
-        array {
-            map {
-                "@type": "CitationTree",
-                "identifier": "pb-division",
-                "citeStructure": array { dts:cite-structure-legacy($doc//tei:body) }
-            }
-        }
-    let $odd-trees :=
-        array {
+(:~ Build citationTrees from dts.odd (pb-division / pb-page as configured). :)
+declare %private function dts:citation-trees($doc as document-node()) as map(*) {
+    map {
+        "citationTrees": array {
             if ($dts-config:trees = "pb-division") then
                 map {
                     "@type": "CitationTree",
@@ -829,32 +755,7 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
             else
                 ()
         }
-    return
-        switch ($source)
-            case "legacy" return
-                map { "citationTrees": $legacy-trees }
-            case "compare" return
-                map {
-                    "citationTrees": $legacy-trees,
-                    "citationTreesOdd": $odd-trees
-                }
-            default return
-                map { "citationTrees": $odd-trees }
-};
-
-(:~ Legacy citation tree: nested tei:div under body → CiteStructure maps. :)
-declare %private function dts:cite-structure-legacy($roots as element()*) {
-    for $root in $roots
-    return
-        map:merge((
-            map {
-                "@type": "CiteStructure",
-                "citeType": "Division"
-            },
-            (if (exists($root/tei:div)) then
-                map { "citeStructure": array { dts:cite-structure-legacy($root/tei:div) } }
-            else ())
-        ))
+    }
 };
 
 (:~ Run dts.odd (mode dts-cite) over document entry points ($content = tei:text). :)
@@ -1062,26 +963,6 @@ declare %private function dts:navigation-range-odd(
             for $cs in $range
             return
                 dts:citable-units-from-odd($cs, $doc, $odd, $down, $level, $parent-id)
-};
-
-declare %private function dts:navigation-tree($roots as element()*, $odd as xs:string, $down as xs:int, $level as xs:int) {
-    for $root in $roots
-    return (
-        map {
-            "@type": "CitableUnit",
-            "citeType": "Division",
-            "level": count($root/ancestor::tei:div) + 1,
-            "dublinCore": map {
-                "title": dts:heading(head(($root/tei:head, $root/@n)), $odd)
-            },
-            "parent": dts:get-identifier($root/parent::tei:div),
-            "identifier": dts:get-identifier($root)
-        },
-        if ($down < 0 or $level < $down) then
-            dts:navigation-tree($root/tei:div, $odd, $down, $level + 1)
-        else
-            ()
-    )
 };
 
 declare %private function dts:heading($root as item()?, $odd as xs:string) {

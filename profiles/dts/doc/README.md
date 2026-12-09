@@ -22,7 +22,7 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 ```json
 "features": {
     "dts": {
-        "tree": ["division", "page"],
+        "tree": ["pb-division", "pb-page"],
         "member": [
             {
                 "id": "texts",
@@ -45,9 +45,9 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 }
 ```
 
-`tree` (optional, default `["division"]`) selects which CitationTrees to advertise.
-Include `"page"` to expose a flat tree of `tei:pb` units; Navigation members for that
-tree are selected with the `tree=page` query parameter.
+`tree` (optional, default `["pb-division"]`) selects which CitationTrees to advertise.
+Include `"pb-page"` to expose a flat tree of `tei:pb` units; Navigation members for that
+tree are selected with the `tree=pb-page` query parameter.
 
 ### Collection options
 
@@ -142,8 +142,8 @@ it does **not** use XPath-based citation declarations. The relevant consequences
 - The depth of `<div>` nesting becomes the depth of the citation tree.
 - The recursion descends **only** through `tei:div` — no other elements are
   treated as citable (see [Section 5](#5-limitations-and-gotchas)).
-- By default the **`division`** tree is advertised (nested `tei:div` hierarchy).
-  Configure `features.dts.tree` with `"page"` as well to advertise a second,
+- By default the **`pb-division`** tree is advertised (nested `tei:div` hierarchy).
+  Configure `features.dts.tree` with `"pb-page"` as well to advertise a second,
   flat citation tree built from `tei:pb`. Unit-level DTS `citeType` values
   (e.g. Division/Page on each CiteStructure) describe the unit at that level;
   they are not the tree id.
@@ -221,7 +221,7 @@ A minimal but complete document that serves cleanly through all endpoints:
 
 | Element / attribute | Role in the DTS API |
 |---|---|
-| `<text>` | Required entry point. The citation tree is generated starting from the `$doc//tei:text` when using ODD processing and from `$doc//tei:body` in legacy pipeline. |
+| `<text>` | Required entry point. The citation tree is generated starting from `$doc//tei:text` via `dts.odd`. |
 | `<div>` nesting | Defines the citation hierarchy. One `<div>` per citable level. |
 | `@xml:id` on each `<div>` | Becomes the `CitableUnit` `identifier` / DTS reference string. Stable, meaningful, unique within the document. |
 | `<head>` on each `<div>` | Becomes the unit’s `dublinCore.title` in Navigation responses (rendered via ODD `toc` mode). |
@@ -235,12 +235,12 @@ with `@match` XPath. The profile does not implement that path at this point.
 
 ODD-backed processing is currently the most flexible option to cover a broad range of documents and encoding flavours.
 
-#### tree `division`
+#### tree `pb-division`
 
 Use `<div>` for **every** citable level. Verse/line citation
-(`<lg>`/`<l>`), paragraph-level citation (`<p>`/`<ab>`), are **not** turned into citable units by the current code. If you need those levels, extend the ODD rules to include them (or model them as nested `<div>`s when using the legacy pipeline).
+(`<lg>`/`<l>`), paragraph-level citation (`<p>`/`<ab>`), are **not** turned into citable units by the current code. If you need those levels, extend the ODD rules to include them (or model them as nested `<div>`s).
 
-#### tree `page`
+#### tree `pb-page`
 
 Page/milestone-based citation (`<pb/>`).
 
@@ -287,9 +287,9 @@ You declare it in `config.json` under `features.dts.member` (see [Configuration]
 
 - **`nav=parents`** on the Collection endpoint returns an incorrect member list.
 - **Multiple citation trees:** when `features.dts.tree` includes both
-  `"division"` and `"page"`, resources expose two CitationTrees (`identifier`
-  `division` and `page`). Navigation/Document accept `tree=division` (default)
-  or `tree=page`; Page units come from `tei:pb` (`@xml:id` or `exist:` fallback;
+  `"pb-division"` and `"pb-page"`, resources expose two CitationTrees (`identifier`
+  `pb-division` and `pb-page`). Navigation/Document accept `tree=pb-division` (default)
+  or `tree=pb-page`; Page units come from `tei:pb` (`@xml:id` or `exist:` fallback;
   title from `@n` then `@facs`). Unknown or disabled tree ids return 404.
 - **Navigation pagination** is not yet functional — relevant if any single `<div>`
   has a very large number of child `<div>`s.
@@ -413,7 +413,7 @@ Caveat: this applies when the **parent** is in milestone mode. A milestone unit 
 Because the marker only sets a mode flag and is intended solely on the last
 step, an explicit attribute on `citeStructure` (e.g. signalling milestone
 processing) would express the same contract more clearly than embedding a
-pseudo-function in `@match`. The jinks `page` tree is conceptually a flat
+pseudo-function in `@match`. The jinks `pb-page` tree is conceptually a flat
 milestone tree over `pb`; the live implementation still materialises units via
 `dts.odd`, not by evaluating `refsDecl`.
 
