@@ -172,9 +172,9 @@
                         "in": "query",
                         "schema": {
                             "type": "string",
-                            "enum": ["division", "page"]
+                            "enum": ["pb-division", "pb-page"]
                         },
-                        "description": "CitationTree identifier. Default division. page requires features.dts.tree to include page; unknown or disabled trees return 404."
+                        "description": "CitationTree identifier. Default pb-division. pb-page requires features.dts.tree to include pb-page; unknown or disabled trees return 404."
                     },
                     {
                         "name": "mediaType",
@@ -256,9 +256,9 @@
                         "in": "query",
                         "schema": {
                             "type": "string",
-                            "enum": ["division", "page"]
+                            "enum": ["pb-division", "pb-page"]
                         },
-                        "description": "CitationTree identifier selecting which members to return. Omitted/empty/division → Division members from dts.odd. tree=page → flat Page members from tei:pb (requires features.dts.tree to include page). Unknown or disabled trees return 404."
+                        "description": "CitationTree identifier selecting which members to return. Omitted/empty/pb-division → Division members from dts.odd. tree=pb-page → flat Page members from tei:pb (requires features.dts.tree to include pb-page). Unknown or disabled trees return 404."
                     },
                     {
                         "name": "page",

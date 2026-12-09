@@ -37,7 +37,7 @@ declare variable $dts-config:page-size := 10;
 
 declare variable $dts-config:import-collection := $config:data-default || "/playground";
 
-(:~ Enabled CitationTree identifiers from features.dts.tree; default division only. :)
+(:~ Enabled CitationTree identifiers from features.dts.tree; default pb-division only. :)
 declare variable $dts-config:trees as xs:string* :=
     let $trees := (
         [% for $t in $context?features?dts?tree?* %]
@@ -46,4 +46,4 @@ declare variable $dts-config:trees as xs:string* :=
         ()
     )
     return
-        if (exists($trees)) then $trees else "division";
+        if (exists($trees)) then $trees else "pb-division";

@@ -352,19 +352,19 @@ function initializeDTSClient() {
             const navigationData = await response.json();
             const structureTrees = [
                 {
-                    id: 'division',
+                    id: 'pb-division',
                     members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
                 }
             ];
 
             const citationTrees = navigationData.resource?.citationTrees || [];
-            const pageTree = citationTrees.find((t) => t.identifier === 'page');
+            const pageTree = citationTrees.find((t) => t.identifier === 'pb-page');
             if (pageTree) {
                 try {
                     const pageUrl = expandUriTemplate(navigationUrlTemplate, {
                         resource: documentId,
                         down: 1,
-                        tree: 'page'
+                        tree: 'pb-page'
                     });
                     const pageResponse = await fetch(pageUrl, {
                         method: 'GET',
@@ -374,7 +374,7 @@ function initializeDTSClient() {
                         const pageData = await pageResponse.json();
                         const pageMembers = (pageData.member || []).filter((m) => m['@type'] === 'CitableUnit');
                         if (pageMembers.length > 0) {
-                            structureTrees.push({ id: 'page', members: pageMembers });
+                            structureTrees.push({ id: 'pb-page', members: pageMembers });
                         }
                     }
                 } catch (pageError) {
@@ -415,7 +415,7 @@ function initializeDTSClient() {
         const trees = structureTrees.length
             ? structureTrees
             : [{
-                id: 'division',
+                id: 'pb-division',
                 members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
             }];
         const treesWithMembers = trees.filter((tree) => (tree.members || []).length > 0);
@@ -472,7 +472,7 @@ function initializeDTSClient() {
     function structureIdentifierControls(identifier, treeId) {
         if (!identifier) return '';
         const safeId = escapeHtml(identifier);
-        const safeTree = treeId && treeId !== 'division' ? escapeHtml(treeId) : '';
+        const safeTree = treeId && treeId !== 'pb-division' ? escapeHtml(treeId) : '';
         const treeAttr = safeTree ? ` data-tree="${safeTree}"` : '';
         return `
             <span class="structure-identifier" data-ref="${safeId}"${treeAttr} title="Click to view fragment">${safeId}</span>
@@ -498,7 +498,7 @@ function initializeDTSClient() {
             ref: identifier,
             mediaType: mediaType
         };
-        if (treeId && treeId !== 'division') {
+        if (treeId && treeId !== 'pb-division') {
             variables.tree = treeId;
         }
         const expandedUrl = expandUriTemplate(window.currentDocumentUrlTemplate, variables);
@@ -546,7 +546,7 @@ function initializeDTSClient() {
         });
     }
 
-    function buildHierarchicalStructure(citableUnits, treeId = 'division') {
+    function buildHierarchicalStructure(citableUnits, treeId = 'pb-division') {
         if (!citableUnits.length) return '<p>No structure information available</p>';
 
         const byParent = new Map();

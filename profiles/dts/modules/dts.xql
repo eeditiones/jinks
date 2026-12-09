@@ -476,7 +476,7 @@ declare function dts:navigation($request as map(*)) {
                             error($errors:NOT_FOUND, "start/end not found: " || string-join(($start, $end), " .. "))
                         else
                             let $member :=
-                                if ($tree = "page") then
+                                if ($tree = "pb-page") then
                                     if (exists($ref)) then
                                         dts:navigation-by-ref-pages($doc, $config?odd, $ref, $down-param, $effective-down)
                                     else if (exists($start) and exists($end)) then
@@ -511,7 +511,7 @@ declare function dts:navigation($request as map(*)) {
                                                 || (if (exists($start)) then "&amp;start=" || encode-for-uri($start) else "")
                                                 || (if (exists($end)) then "&amp;end=" || encode-for-uri($end) else "")
                                                 || (if (exists($down-param)) then "&amp;down=" || $down else "")
-                                                || (if ($tree != "division") then "&amp;tree=" || encode-for-uri($tree) else ""),
+                                                || (if ($tree != "pb-division") then "&amp;tree=" || encode-for-uri($tree) else ""),
                                             "resource":
                                                 map:merge((
                                                     map {
@@ -777,25 +777,25 @@ declare %private function dts:cite-source($raw as item()?) as xs:string {
         if ($s = ("legacy", "compare")) then $s else "odd"
 };
 
-(:~ True if features.dts.tree includes page. :)
+(:~ True if features.dts.tree includes pb-page. :)
 declare %private function dts:page-tree-enabled() as xs:boolean {
-    $dts-config:trees = "page"
+    $dts-config:trees = "pb-page"
 };
 
-(:~ Normalize DTS tree param: empty → division. :)
+(:~ Normalize DTS tree param: empty → pb-division. :)
 declare %private function dts:tree-id($raw as item()?) as xs:string {
     let $s := normalize-space(string(($raw, "")[1]))
     return
-        if ($s = "") then "division" else $s
+        if ($s = "") then "pb-division" else $s
 };
 
-(:~ Validate tree id against configured features.dts.tree; error on unknown / disabled page. :)
+(:~ Validate tree id against configured features.dts.tree; error on unknown / disabled pb-page. :)
 declare %private function dts:require-tree($tree as xs:string) as empty-sequence() {
-    if ($tree = "division") then
+    if ($tree = "pb-division") then
         ()
-    else if ($tree = "page") then
+    else if ($tree = "pb-page") then
         if (dts:page-tree-enabled()) then ()
-        else error($errors:NOT_FOUND, "Citation tree not available: page")
+        else error($errors:NOT_FOUND, "Citation tree not available: pb-page")
     else
         error($errors:NOT_FOUND, "Unknown citation tree: " || $tree)
 };
@@ -806,16 +806,16 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
         array {
             map {
                 "@type": "CitationTree",
-                "identifier": "division",
+                "identifier": "pb-division",
                 "citeStructure": array { dts:cite-structure-legacy($doc//tei:body) }
             }
         }
     let $odd-trees :=
         array {
-            if ($dts-config:trees = "division") then
+            if ($dts-config:trees = "pb-division") then
                 map {
                     "@type": "CitationTree",
-                    "identifier": "division",
+                    "identifier": "pb-division",
                     "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
                 }
             else
@@ -823,7 +823,7 @@ declare %private function dts:citation-trees($doc as document-node(), $source as
             if (dts:page-tree-enabled()) then
                 map {
                     "@type": "CitationTree",
-                    "identifier": "page",
+                    "identifier": "pb-page",
                     "citeStructure": array { dts:cite-structure-from-odd(dts:page-cite-structures($doc)) }
                 }
             else
