@@ -3,10 +3,7 @@
     {
         "features": {
             "toolbar": {
-                "navigation": false,
-                "progress": {
-                    "subscribe": "results"
-                }
+                "enabled": false
             },
             "timeline": {
                 "enabled": false
@@ -18,56 +15,28 @@
         "templating": {
             "extends": "templates/layouts/content.html"
         },
-        "script": {
-            "custom": [
-                "resources/scripts/dts-client.js"
-            ]
-        },
         "styles": [
             "resources/css/dts-client.css"
         ]
     }
     ---
+    [% template scripts %]
     <script id="dts-config" type="application/json">
         {
             "base-path": "[[ $context-path ]]",
-            "servers": [[ serialize($context?features?dts?servers, map { "method": "json" }) ]]
+            "servers": [[ serialize(($context?features?dts?servers, [])[1], map { "method": "json" }) ]]
         }
     </script>
+    <script type="module" src="[[ $context-path ]]/resources/scripts/dts/dts-browser.js"></script>
+    [% endtemplate %]
 
     [% template before %]
-    <aside id="dts-server">
-        <select id="dts-server-list"></select>
-        <button id="dts-connect">Connect</button>
-        <div id="dts-server-info"></div>
-    </aside>
-    <div id="dts-welcome">
-        <h3>DTS Collection Browser</h3>
-        <p>Browse and access text collections via the <a href="https://distributed-text-services.github.io/specifications/" target="_blank">Distributed Text Services</a> protocol. Select a server and click <strong>Connect</strong> to get started.</p>
-    </div>
+    <dts-collection-tree></dts-collection-tree>
     [% endtemplate %]
-    [% template breadcrumb %]
-    <nav id="dts-breadcrumbs" aria-label="breadcrumb">
-        <ul></ul>
-    </nav>
-    [% endtemplate %]
-    <main>
-        <table id="dts-collection"></table>
-        <nav id="dts-pagination" aria-label="Collection pagination" style="display: none;">
-            <ul>
-                <li><button id="dts-pagination-first" disabled="disabled">First</button></li>
-                <li><button id="dts-pagination-previous" disabled="disabled">Previous</button></li>
-                <li><span id="dts-pagination-info">Page 1 of 1</span></li>
-                <li><button id="dts-pagination-next" disabled="disabled">Next</button></li>
-                <li><button id="dts-pagination-last" disabled="disabled">Last</button></li>
-            </ul>
-        </nav>
-        <details id="dts-raw-response">
-            <summary>Raw JSON Response</summary>
-            <pre><code id="dts-raw-json"></code></pre>
-        </details>
-    </main>
+
+    <dts-preview></dts-preview>
+
     [% template after %]
-    <aside id="dts-aside" hidden="hidden"></aside>
+    <dts-structure-tree></dts-structure-tree>
     [% endtemplate %]
 </template>

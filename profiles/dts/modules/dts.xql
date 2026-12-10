@@ -359,7 +359,7 @@ declare function dts:document($request as map(*)) {
                                                                 $pm-config:print-transform($xml, map { "root": root($xml) }, $config?odd)
                                                             else
                                                                 $pm-config:web-transform($xml, map { "root": root($xml), "webcomponents": 7 }, $config?odd)
-                                                        return dts:postprocess-html($html)
+                                                        return dts:postprocess-html($html, $config?odd)
                                                     case "application/epub+zip" return $pm-config:epub-transform($xml, map { "root": root($xml) }, $config?odd)
                                                     default return dts:check-pi(root($xml))
                                             return router:response(200, dts:response-content-type($primaryType), $output)
@@ -377,7 +377,7 @@ declare function dts:document($request as map(*)) {
                                                             else
                                                                 $fragments
                                                         return
-                                                            dts:postprocess-html(dts:wrap-html-fragment($body))
+                                                            dts:postprocess-html(dts:wrap-html-fragment($body), $config?odd)
                                                     default return
                                                         document {
                                                             <TEI xmlns="http://www.tei-c.org/ns/1.0">
@@ -617,6 +617,57 @@ declare %private function dts:metadata($doc as element()) {
     }
 };
 
+(:~ Absolute URL of the app root, e.g. http://localhost:8080/exist/apps/dts-demo :)
+declare %private function dts:app-base() as xs:string {
+    replace(dts:base-path(), "/api/dts/?$", "")
+};
+
+(:~ Make a URL taken from transformed HTML absolute, relative to the app root. :)
+declare %private function dts:absolute-url($url as xs:string) as xs:string {
+    if (matches($url, "^([a-z][a-z0-9+.-]*:|/|#)", "i")) then
+        $url
+    else
+        dts:app-base() || "/" || $url
+};
+
+(:~
+ : Stylesheets that make HTML output look like the text in the app's reading view:
+ : the fonts, the bundle the app loads into pb-view (palette, Pico, jinks variables and
+ : component rules), and the ODD's own CSS. URLs are absolute, so the HTML renders the same
+ : wherever it is shown. The body takes the rules the theme applies to pb-view.
+ :)
+declare %private function dts:page-styles($odd as xs:string?) as element()* {
+    let $base := dts:app-base()
+    return (
+        <link rel="stylesheet" type="text/css" href="{$base}/resources/fonts/font.css"/>,
+        <link rel="stylesheet" type="text/css" href="{$base}/resources/css/components.css"/>,
+        if ($odd) then
+            <link rel="stylesheet" type="text/css"
+                href="{$base}/transform/{replace($odd, "^.*?/?([^/]+)\.odd$", "$1")}.css"/>
+        else
+            (),
+        <style type="text/css">
+        body {{
+            margin: 0 auto;
+            padding: 1rem 1.5rem 2rem;
+            max-width: var(--pb-view-max-width, 70ch);
+            font-family: var(--jinks-content-font-family);
+            font-size: var(--jinks-content-font-size);
+            line-height: var(--jinks-content-line-height);
+            color: var(--jinks-color-primary, var(--pico-color));
+            background-color: var(--pico-background-color);
+        }}
+        </style>
+    )
+};
+
+(:~ Links to the ODD stylesheet written by the transformation; replaced by dts:page-styles. :)
+declare %private function dts:is-odd-stylesheet($node as node()) as xs:boolean {
+    $node instance of element(link)
+    and lower-case($node/@rel) = "stylesheet"
+    and matches($node/@href, "(^|/)transform/[^/]+\.css$")
+};
+
 declare %private function dts:webcomponents() {
     <style rel="stylesheet" type="text/css">
     a[rel=footnote] {{
@@ -636,12 +687,12 @@ declare %private function dts:webcomponents() {
         case "dev" return
             <script type="module" src="{$config:webcomponents-cdn}/src/pb-components-bundle.js"></script>
         case "local" return
-            <script type="module" src="resources/scripts/pb-components-bundle.js"></script>
+            <script type="module" src="{dts:app-base()}/resources/scripts/pb-components-bundle.js"></script>
         default return
             <script type="module" src="{$config:webcomponents-cdn}@{$config:webcomponents}/dist/pb-components-bundle.js"></script>
 };
 
-declare %private function dts:postprocess-html($nodes as node()*) as node()* {
+declare %private function dts:postprocess-html($nodes as node()*, $odd as xs:string?) as node()* {
     for $node in $nodes
     return
         typeswitch($node)
@@ -651,17 +702,18 @@ declare %private function dts:postprocess-html($nodes as node()*) as node()* {
                     if (empty($node/head)) then
                         <head>
                             <meta charset="utf-8"/>
-                            { dts:webcomponents() }
+                            { dts:page-styles($odd), dts:webcomponents() }
                         </head>
                     else
                         (),
-                    dts:postprocess-html($node/node())
+                    dts:postprocess-html($node/node(), $odd)
                 }
             case element(head) return
                 element { node-name($node) } {
                     $node/@*,
                     <meta charset="utf-8"/>,
-                    $node/node(),
+                    dts:postprocess-html($node/node()[not(dts:is-odd-stylesheet(.) or self::meta[@charset])], $odd),
+                    dts:page-styles($odd),
                     dts:webcomponents()
                 }
             case element(body) return
@@ -670,21 +722,26 @@ declare %private function dts:postprocess-html($nodes as node()*) as node()* {
                     return
                         element { node-name($fn) } {
                             $fn/@*,
-                            dts:postprocess-html($fn/node())
+                            dts:postprocess-html($fn/node(), $odd)
                         }
                 return
                     element { node-name($node) } {
                         $node/@*,
-                        dts:postprocess-html($node/node()),
+                        dts:postprocess-html($node/node(), $odd),
                         nav:output-footnotes($footnotes)
                     }
+            case element(link) return
+                element { node-name($node) } {
+                    $node/@* except $node/@href,
+                    if ($node/@href) then attribute href { dts:absolute-url($node/@href) } else ()
+                }
             case element() return
                 if ($node/@class = "footnote") then
                     ()
                 else
                     element { node-name($node) } {
                         $node/@*,
-                        dts:postprocess-html($node/node())
+                        dts:postprocess-html($node/node(), $odd)
                     }
             default return
                 $node
@@ -953,7 +1010,7 @@ declare %private function dts:navigation-by-ref-pages(
                 if (exists($cs/parent::citeStructure)) then string($cs/parent::citeStructure/@identifier) else ()
             return
                 array {
-                    dts:citable-units-from-odd($cs, $doc, $odd, $down, $member-level, $parent-id)
+                    dts:citable-units-from-odd($cs, $doc, $odd, dts:depth-limit($down, $member-level), $member-level, $parent-id)
                 }
 };
 
@@ -980,7 +1037,15 @@ declare %private function dts:navigation-range-pages(
             let $parent-id := if (exists($parent)) then string($parent/@identifier) else ()
             for $cs in $range
             return
-                dts:citable-units-from-odd($cs, $doc, $odd, $down, $level, $parent-id)
+                dts:citable-units-from-odd($cs, $doc, $odd, dts:depth-limit($down, $level), $level, $parent-id)
+};
+
+(:~
+ : citable-units-from-odd stops at an absolute level, but down counts levels below
+ : the ref or range: convert one into the other. A negative down means no limit.
+ :)
+declare %private function dts:depth-limit($down as xs:int, $level as xs:int) as xs:int {
+    if ($down < 0) then $down else $level + $down
 };
 
 (:~ Flatten dts.odd citeStructure output into CitableUnit maps, honouring $down depth. :)
@@ -1055,7 +1120,7 @@ declare %private function dts:navigation-by-ref-odd(
                     ()
             return
                 array {
-                    dts:citable-units-from-odd($cs, $doc, $odd, $down, $member-level, $parent-id)
+                    dts:citable-units-from-odd($cs, $doc, $odd, dts:depth-limit($down, $member-level), $member-level, $parent-id)
                 }
 };
 
@@ -1086,7 +1151,7 @@ declare %private function dts:navigation-range-odd(
                     ()
             for $cs in $range
             return
-                dts:citable-units-from-odd($cs, $doc, $odd, $down, $level, $parent-id)
+                dts:citable-units-from-odd($cs, $doc, $odd, dts:depth-limit($down, $level), $level, $parent-id)
 };
 
 declare %private function dts:heading($root as item()?, $odd as xs:string) {

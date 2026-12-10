@@ -41,6 +41,9 @@ console.log('Compiling SASS for tei-publisher web components');
 // Compile SASS for tei-publisher web components
 const sassResult = sass.compile('profiles/theme-base10/resources/sass/pico-components.sass', {
     style: 'compressed',
+    // no byte-order mark: the generator concatenates this file into components.css,
+    // where a BOM in mid-file would invalidate the selector that follows it
+    charset: false,
     quietDeps: true,
     silenceDeprecations: ['if-function']
 });
@@ -61,6 +64,7 @@ sassOutputDirs.forEach(outputDir => {
 console.log('Compiling SASS for jinks');
 const sassJinksResult = sass.compile('resources/styles/pico-jinks.sass', {
     style: 'compressed',
+    charset: false,
     quietDeps: true,
     silenceDeprecations: ['if-function']
 });
