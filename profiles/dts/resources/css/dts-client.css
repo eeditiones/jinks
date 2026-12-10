@@ -146,6 +146,33 @@ main > details {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.structure-tree-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+    margin-top: var(--s0);
+}
+
+.structure-load-tree {
+    padding: 4px 8px;
+    border: 1px solid var(--jinks-colors-200);
+    border-radius: 3px;
+    background: var(--jinks-colors-50);
+    color: var(--jinks-colors-700);
+    font-size: 0.85em;
+    cursor: pointer;
+}
+
+.structure-load-tree:hover:not(:disabled) {
+    background: var(--jinks-colors-100);
+    border-color: var(--jinks-colors-300);
+}
+
+.structure-load-tree:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
 .structure-list {
     list-style: none;
     padding: 0;

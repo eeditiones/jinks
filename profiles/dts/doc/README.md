@@ -48,7 +48,8 @@ Collections exposed through the DTS API are configured via the `features.dts.mem
 `tree` (optional, default `["pb-division"]`) selects which CitationTrees to advertise.
 Include `"pb-page"` to expose a page-based citation tree (`tei:pb`, with nested
 `p` / `lb` / `l` units when present); Navigation members for that tree are selected
-with the `tree=pb-page` query parameter.
+with the `tree=pb-page` query parameter. Responses only fully expand the active
+tree’s `citeStructure` (others are stubs) so alternate trees are computed on demand.
 
 ### Collection options
 
@@ -288,11 +289,12 @@ You declare it in `config.json` under `features.dts.member` (see [Configuration]
 
 - **`nav=parents`** on the Collection endpoint returns an incorrect member list.
 - **Multiple citation trees:** when `features.dts.tree` includes both
-  `"pb-division"` and `"pb-page"`, resources expose two CitationTrees (`identifier`
-  `pb-division` and `pb-page`). Navigation/Document accept `tree=pb-division` (default)
-  or `tree=pb-page`; page-tree units come from `tei:pb` and nested `p`/`lb`/`l`
-  (`@xml:id` or `exist:` fallback; page titles from `@n` then `@facs`). Unknown or
-  disabled tree ids return 404.
+  `"pb-division"` and `"pb-page"`, resources advertise both CitationTrees, but only
+  the active `tree` query value (default `pb-division`) includes a full
+  `citeStructure`; others are stubs. Navigation/Document accept `tree=pb-page` for
+  page units from `tei:pb` and nested `p`/`lb`/`l` (`@xml:id` or `exist:` fallback;
+  page titles from `@n` then `@facs`). The DTS browser loads alternate trees on
+  demand. Unknown or disabled tree ids return 404.
 - **Navigation pagination** is not yet functional — relevant if any single `<div>`
   has a very large number of child `<div>`s.
 - **Primary citable units are `<div>` (Division) and optionally `<pb>` (Page).**

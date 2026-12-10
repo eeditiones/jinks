@@ -337,6 +337,9 @@ function initializeDTSClient() {
         });
     }
 
+    const DEFAULT_STRUCTURE_TREE = 'pb-division';
+    const STRUCTURE_TREE_DEPTH = 3;
+
     async function fetchDocumentMetadata(documentId, navigationUrlTemplate) {
         if (!navigationUrlTemplate) {
             console.error('DTS Client: No navigation URL template provided');
@@ -344,51 +347,79 @@ function initializeDTSClient() {
         }
 
         try {
-            // down=3: section level (front/body/back) + two div levels for ODD-backed trees
-            const divisionUrl = expandUriTemplate(navigationUrlTemplate, { resource: documentId, down: 3 });
+            // Default tree only — alternate trees are fetched on demand from the structure panel
+            const divisionUrl = expandUriTemplate(navigationUrlTemplate, {
+                resource: documentId,
+                down: STRUCTURE_TREE_DEPTH
+            });
             const response = await fetch(divisionUrl, { method: 'GET', headers: { 'Accept': 'application/ld+json' } });
             if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 
             const navigationData = await response.json();
-            const structureTrees = [
-                {
-                    id: 'pb-division',
-                    members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
-                }
-            ];
+            window.currentNavigationUrlTemplate = navigationUrlTemplate;
+            window.currentDocumentId = documentId;
+            window.currentDocumentResource = navigationData.resource || {};
+            window.knownStructureTreeIds = availableStructureTreeIds(navigationData);
+            window.loadedStructureTrees = {
+                [DEFAULT_STRUCTURE_TREE]: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
+            };
 
-            const citationTrees = navigationData.resource?.citationTrees || [];
-            const pageTree = citationTrees.find((t) => t.identifier === 'pb-page');
-            if (pageTree) {
-                try {
-                    // down=3: page + nested paragraph/line/verse levels from dts-cite-pages
-                    const pageUrl = expandUriTemplate(navigationUrlTemplate, {
-                        resource: documentId,
-                        down: 3,
-                        tree: 'pb-page'
-                    });
-                    const pageResponse = await fetch(pageUrl, {
-                        method: 'GET',
-                        headers: { 'Accept': 'application/ld+json' }
-                    });
-                    if (pageResponse.ok) {
-                        const pageData = await pageResponse.json();
-                        const pageMembers = (pageData.member || []).filter((m) => m['@type'] === 'CitableUnit');
-                        if (pageMembers.length > 0) {
-                            structureTrees.push({ id: 'pb-page', members: pageMembers });
-                        }
-                    }
-                } catch (pageError) {
-                    console.warn('DTS Client: Page tree navigation failed', pageError);
-                }
-            }
-
-            displayDocumentStructure(navigationData, structureTrees);
+            displayDocumentStructure();
             displayRawResponse(navigationData, 'Navigation Endpoint');
 
         } catch (error) {
             console.error('DTS Navigation Error:', error);
             displayError(`Failed to fetch document metadata: ${error.message}`);
+        }
+    }
+
+    function availableStructureTreeIds(navigationData) {
+        const fromResponse = (navigationData?.resource?.citationTrees || [])
+            .map((t) => t.identifier)
+            .filter(Boolean);
+        if (fromResponse.length) return fromResponse;
+        return [DEFAULT_STRUCTURE_TREE];
+    }
+
+    async function loadStructureTree(treeId) {
+        const navigationUrlTemplate = window.currentNavigationUrlTemplate;
+        const documentId = window.currentDocumentId;
+        if (!navigationUrlTemplate || !documentId || !treeId) return;
+
+        const button = document.querySelector(`.structure-load-tree[data-tree="${CSS.escape(treeId)}"]`);
+        if (button) {
+            button.disabled = true;
+            button.textContent = `Loading ${treeId}…`;
+        }
+
+        try {
+            const variables = { resource: documentId, down: STRUCTURE_TREE_DEPTH };
+            if (treeId !== DEFAULT_STRUCTURE_TREE) variables.tree = treeId;
+            const url = expandUriTemplate(navigationUrlTemplate, variables);
+            const response = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/ld+json' } });
+            if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+
+            const navigationData = await response.json();
+            const members = (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit');
+            window.loadedStructureTrees = {
+                ...(window.loadedStructureTrees || {}),
+                [treeId]: members
+            };
+            // Merge newly advertised tree ids (if any) without replacing document metadata
+            const extraIds = availableStructureTreeIds(navigationData);
+            window.knownStructureTreeIds = Array.from(new Set([
+                ...(window.knownStructureTreeIds || []),
+                ...extraIds
+            ]));
+            displayDocumentStructure();
+            displayRawResponse(navigationData, `Navigation Endpoint (${treeId})`);
+        } catch (error) {
+            console.error('DTS Client: Failed to load citation tree:', treeId, error);
+            if (button) {
+                button.disabled = false;
+                button.textContent = `Show ${treeId}`;
+            }
+            displayError(`Failed to load citation tree ${treeId}: ${error.message}`);
         }
     }
 
@@ -403,36 +434,43 @@ function initializeDTSClient() {
         return String(value);
     }
 
-    function displayDocumentStructure(navigationData, structureTrees = []) {
+    function displayDocumentStructure() {
         const asideElement = document.getElementById('dts-aside');
         if (!asideElement) return;
 
-        const resource = navigationData.resource || {};
+        const resource = window.currentDocumentResource || {};
         const title = resolveDublinCoreValue(resource.title) || 'Unknown Title';
         const dublinCore = resource.dublinCore || {};
 
-        window.currentDocumentUrlTemplate = resource.document;
+        if (resource.document) {
+            window.currentDocumentUrlTemplate = resource.document;
+        }
 
-        const trees = structureTrees.length
-            ? structureTrees
-            : [{
-                id: 'pb-division',
-                members: (navigationData.member || []).filter((m) => m['@type'] === 'CitableUnit')
-            }];
-        const treesWithMembers = trees.filter((tree) => (tree.members || []).length > 0);
+        const loaded = window.loadedStructureTrees || {};
+        const knownIds = window.knownStructureTreeIds || Object.keys(loaded);
+        const treesWithMembers = knownIds
+            .filter((id) => (loaded[id] || []).length > 0)
+            .map((id) => ({ id, members: loaded[id] }));
+        const pendingIds = knownIds.filter((id) => !(id in loaded));
 
         let structureHtml = '';
-        if (treesWithMembers.length > 0) {
+        if (treesWithMembers.length > 0 || pendingIds.length > 0) {
             const treeSections = treesWithMembers.map((tree) => `
-                <section class="structure-tree" data-tree="${tree.id}">
-                    <h5 class="structure-tree-id">${tree.id}</h5>
+                <section class="structure-tree" data-tree="${escapeHtml(tree.id)}">
+                    <h5 class="structure-tree-id">${escapeHtml(tree.id)}</h5>
                     ${buildHierarchicalStructure(tree.members, tree.id)}
                 </section>
+            `).join('');
+            const loadButtons = pendingIds.map((id) => `
+                <button type="button" class="structure-load-tree" data-tree="${escapeHtml(id)}">
+                    Show ${escapeHtml(id)}
+                </button>
             `).join('');
             structureHtml = `
                 <div class="document-structure">
                     <h4>Document Structure</h4>
-                    ${treeSections}
+                    ${treeSections || '<p>No structure information available</p>'}
+                    ${loadButtons ? `<div class="structure-tree-actions">${loadButtons}</div>` : ''}
                 </div>
             `;
         } else {
@@ -457,6 +495,16 @@ function initializeDTSClient() {
             </div>
         `;
         bindStructureActions(asideElement);
+        bindStructureTreeLoaders(asideElement);
+    }
+
+    function bindStructureTreeLoaders(root) {
+        root.querySelectorAll('.structure-load-tree[data-tree]').forEach((btn) => {
+            btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                loadStructureTree(btn.getAttribute('data-tree'));
+            });
+        });
     }
 
     function escapeHtml(value) {
@@ -750,6 +798,11 @@ function initializeDTSClient() {
             asideElement.hidden = true;
             asideElement.innerHTML = '';
         }
+        window.currentNavigationUrlTemplate = null;
+        window.currentDocumentId = null;
+        window.currentDocumentResource = null;
+        window.loadedStructureTrees = null;
+        window.knownStructureTreeIds = null;
     }
 
     async function navigateToRoot() {

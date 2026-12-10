@@ -168,7 +168,7 @@ declare function dts:collection($request as map(*)) {
                                         default return "text/html; charset=utf-8"
                             }
                         },
-                        dts:citation-trees(root($doc)),
+                        dts:citation-trees(root($doc), "pb-division"),
                         dts:metadata($doc),
                         if ($nav-parents) then
                             map { "member": array { dts:as-collection-member($coll) } }
@@ -465,7 +465,7 @@ declare function dts:navigation($request as map(*)) {
                     let $doc := root($text)
                     let $config := tpu:parse-pi($doc, ())
                     let $effective-down := if (exists($down)) then $down else 0
-                    let $ref-unit := if (exists($ref)) then dts:ref-citable-unit($doc, $ref, $config?odd) else ()
+                    let $ref-unit := if (exists($ref)) then dts:ref-citable-unit($doc, $ref, $config?odd, $tree) else ()
                     return
                         if (exists($ref) and empty($ref-unit)) then
                             error($errors:NOT_FOUND, "ref not found: " || $ref)
@@ -514,31 +514,39 @@ declare function dts:navigation($request as map(*)) {
                                                         "navigation": dts:base-path() || "/navigation?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,down,tree,page}",
                                                         "document": dts:base-path() || "/document?resource=" || encode-for-uri($resourceId) || "{&amp;ref,start,end,tree,mediaType}"
                                                     },
-                                                    dts:citation-trees($doc),
+                                                    dts:citation-trees($doc, $tree),
                                                     dts:metadata($text)
                                                 )),
                                             "member": $member
                                         },
                                         map:merge((
                                             (if (exists($ref)) then map { "ref": $ref-unit } else ()),
-                                            (if (exists($start)) then map { "start": dts:ref-citable-unit($doc, $start, $config?odd) } else ()),
-                                            (if (exists($end)) then map { "end": dts:ref-citable-unit($doc, $end, $config?odd) } else ())
+                                            (if (exists($start)) then map { "start": dts:ref-citable-unit($doc, $start, $config?odd, $tree) } else ()),
+                                            (if (exists($end)) then map { "end": dts:ref-citable-unit($doc, $end, $config?odd, $tree) } else ())
                                         ))
                                     ))
                                 )
 };
 
-declare %private function dts:ref-citable-unit($doc as document-node(), $ref as xs:string, $odd as xs:string) as map(*)? {
+(:~
+ : Build a CitableUnit for $ref within $tree only — avoids computing other citation trees.
+ :)
+declare %private function dts:ref-citable-unit(
+    $doc as document-node(),
+    $ref as xs:string,
+    $odd as xs:string,
+    $tree as xs:string
+) as map(*)? {
     let $node := dts:resolve-ref-node($doc, $ref)
     return
         if (empty($node)) then ()
         else
-            (: Prefer citeStructure from either tree so nested page units keep correct citeType/level/parent. :)
-            let $cs :=
-                head((
-                    dts:find-cite-structure(dts:page-tree-roots($doc), $ref),
-                    dts:find-cite-structure(dts:cite-structure-roots(dts:cite-odd($doc)), $ref)
-                ))
+            let $roots :=
+                if ($tree = "pb-page") then
+                    dts:page-tree-roots($doc)
+                else
+                    dts:cite-structure-roots(dts:cite-odd($doc))
+            let $cs := dts:find-cite-structure($roots, $ref)
             return
                 if (exists($cs)) then
                     let $level := max((1, count($cs/ancestor::citeStructure) + 1))
@@ -561,7 +569,7 @@ declare %private function dts:ref-citable-unit($doc as document-node(), $ref as 
                             },
                             (if (exists($parent) and $parent != "") then map { "parent": $parent } else ())
                         ))
-                else if ($node instance of element(tei:pb)) then
+                else if ($tree = "pb-page" and $node instance of element(tei:pb)) then
                     map {
                         "identifier": dts:get-identifier($node),
                         "@type": "CitableUnit",
@@ -569,7 +577,7 @@ declare %private function dts:ref-citable-unit($doc as document-node(), $ref as 
                         "citeType": "page",
                         "dublinCore": map { "title": dts:heading(head(($node/@n, $node/@facs)), $odd) }
                     }
-                else
+                else if ($tree != "pb-page") then
                     map {
                         "identifier": dts:get-identifier($node),
                         "@type": "CitableUnit",
@@ -578,6 +586,8 @@ declare %private function dts:ref-citable-unit($doc as document-node(), $ref as 
                         "citeType": "Division",
                         "dublinCore": map { "title": dts:heading(head(($node/tei:head, $node/@n)), $odd) }
                     }
+                else
+                    ()
 };
 
 declare %private function dts:resolve-ref-node($doc as document-node(), $ref as xs:string) as element()? {
@@ -763,28 +773,43 @@ declare %private function dts:require-tree($tree as xs:string) as empty-sequence
         error($errors:NOT_FOUND, "Unknown citation tree: " || $tree)
 };
 
-(:~ Build citationTrees from dts.odd (pb-division / pb-page as configured). :)
-declare %private function dts:citation-trees($doc as document-node()) as map(*) {
-    map {
-        "citationTrees": array {
-            if ($dts-config:trees = "pb-division") then
-                map {
-                    "@type": "CitationTree",
-                    "identifier": "pb-division",
-                    "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
-                }
-            else
-                (),
-            if (dts:page-tree-enabled()) then
-                map {
-                    "@type": "CitationTree",
-                    "identifier": "pb-page",
-                    "citeStructure": array { dts:cite-structure-from-odd(dts:page-tree-roots($doc)) }
-                }
-            else
-                ()
+(:~
+ : citationTrees for configured ids. Only $active gets a full citeStructure;
+ : other trees are advertised as stubs so clients can fetch them on demand.
+ :)
+declare %private function dts:citation-trees($doc as document-node(), $active as xs:string) as map(*) {
+    let $active-tree := dts:tree-id($active)
+    return
+        map {
+            "citationTrees": array {
+                for $id in $dts-config:trees
+                return
+                    if ($id = $active-tree) then
+                        dts:citation-tree-full($doc, $id)
+                    else
+                        map {
+                            "@type": "CitationTree",
+                            "identifier": $id,
+                            "citeStructure": array { }
+                        }
+            }
         }
-    }
+};
+
+declare %private function dts:citation-tree-full($doc as document-node(), $id as xs:string) as map(*) {
+    switch ($id)
+        case "pb-page" return
+            map {
+                "@type": "CitationTree",
+                "identifier": "pb-page",
+                "citeStructure": array { dts:cite-structure-from-odd(dts:page-tree-roots($doc)) }
+            }
+        default return
+            map {
+                "@type": "CitationTree",
+                "identifier": "pb-division",
+                "citeStructure": array { dts:cite-structure-from-odd(dts:cite-odd($doc)) }
+            }
 };
 
 (:~ Request-scoped cache key for a document URI. :)
