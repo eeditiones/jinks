@@ -787,20 +787,54 @@ declare %private function dts:citation-trees($doc as document-node()) as map(*) 
     }
 };
 
+(:~ Request-scoped cache key for a document URI. :)
+declare %private function dts:doc-cache-key($prefix as xs:string, $doc as document-node()) as xs:string {
+    $prefix || document-uri($doc)
+};
+
+(:~
+ : Return a previously computed value for this HTTP request, or compute and store it.
+ : Outside a request context the producer always runs (no cache).
+ :)
+declare %private function dts:with-request-cache($key as xs:string, $produce as function() as item()*) as item()* {
+    if (request:exists()) then
+        let $cached := request:get-attribute($key)
+        return
+            if (exists($cached)) then
+                $cached
+            else
+                let $value := $produce()
+                let $_ := request:set-attribute($key, $value)
+                return
+                    $value
+    else
+        $produce()
+};
+
 (:~ Run dts.odd (mode dts-cite) over document entry points ($content = tei:text). :)
 declare %private function dts:cite-odd($doc as document-node()) as node()* {
-    let $content := $doc//tei:text
-    for $node in $content
-    return
-        $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+    dts:with-request-cache(
+        dts:doc-cache-key("dts:cite-odd:", $doc),
+        function() {
+            let $content := $doc//tei:text
+            for $node in $content
+            return
+                $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite" }, "dts.odd")
+        }
+    )
 };
 
 (:~ Run dts.odd (mode dts-cite-pages) → nested page citeStructure tree (pb → p|lb|l). :)
 declare %private function dts:cite-odd-pages($doc as document-node()) as node()* {
-    let $content := $doc//tei:text
-    for $node in $content
-    return
-        $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite-pages" }, "dts.odd")
+    dts:with-request-cache(
+        dts:doc-cache-key("dts:cite-odd-pages:", $doc),
+        function() {
+            let $content := $doc//tei:text
+            for $node in $content
+            return
+                $pm-config:web-transform($node, map { "root": $doc, "mode": "dts-cite-pages" }, "dts.odd")
+        }
+    )
 };
 
 (:~
@@ -809,13 +843,18 @@ declare %private function dts:cite-odd-pages($doc as document-node()) as node()*
  : remain under each page rather than being flattened.
  :)
 declare %private function dts:page-tree-roots($doc as document-node()) as element(citeStructure)* {
-    let $transformed := dts:cite-odd-pages($doc)
-    let $pages-wrap := $transformed/descendant-or-self::pages[1]
-    return
-        if (exists($pages-wrap)) then
-            $pages-wrap/citeStructure
-        else
-            dts:cite-structure-roots($transformed)
+    dts:with-request-cache(
+        dts:doc-cache-key("dts:page-tree-roots:", $doc),
+        function() {
+            let $transformed := dts:cite-odd-pages($doc)
+            let $pages-wrap := $transformed/descendant-or-self::pages[1]
+            return
+                if (exists($pages-wrap)) then
+                    $pages-wrap/citeStructure
+                else
+                    dts:cite-structure-roots($transformed)
+        }
+    )
 };
 
 (:~ Root citeStructure element(s) from an ODD transform result. :)
