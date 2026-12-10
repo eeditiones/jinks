@@ -1120,3 +1120,58 @@ declare %private function dts:resolve-fragment($doc as document-node(), $ref as 
     else
         dts:resolve-ref-node($doc, $ref)
 };
+
+(:~
+ : Development helper: transform a data document with an ODD in a given mode.
+ : Defaults: editions/test-nested.xml, dts.odd, mode=dts-cite-pages.
+ :)
+declare function dts:transform($request as map(*)) {
+    let $raw-document := normalize-space(string(($request?parameters?document, "")[1]))
+    let $raw-odd := normalize-space(string(($request?parameters?odd, "")[1]))
+    let $raw-mode := normalize-space(string(($request?parameters?mode, "")[1]))
+    let $document-rel :=
+        if ($raw-document = "") then
+            "editions/test-nested.xml"
+        else
+            replace($raw-document, "^/+", "")
+    let $odd :=
+        if ($raw-odd = "") then
+            "dts.odd"
+        else
+            replace($raw-odd, "^.*/", "")
+    let $mode := if ($raw-mode = "") then "dts-cite-pages" else $raw-mode
+    let $doc-path := $config:data-root || "/" || $document-rel
+    let $odd-path := $config:odd-root || "/" || $odd
+    return
+        if (contains($document-rel, "..") or starts-with($document-rel, "/")) then
+            error($errors:BAD_REQUEST, "Invalid document path")
+        else if (not(doc-available($doc-path))) then
+            error($errors:NOT_FOUND, "Document not found: " || $document-rel)
+        else if (not(doc-available($odd-path))) then
+            error($errors:NOT_FOUND, "ODD not found: " || $odd)
+        else
+            let $doc := doc($doc-path)
+            let $roots :=
+                if (exists($doc//tei:text)) then
+                    $doc//tei:text
+                else
+                    $doc/*
+            let $output :=
+                for $node in $roots
+                return
+                    $pm-config:web-transform($node, map { "root": $doc, "mode": $mode }, $odd)
+            return
+                if (empty($output)) then
+                    error($errors:NOT_FOUND, "Transform produced no output for mode=" || $mode)
+                else
+                    router:response(
+                        200,
+                        "application/xml",
+                        <dts-transform xmlns="https://e-editiones.org/ns/dts"
+                            document="{$document-rel}"
+                            odd="{$odd}"
+                            mode="{$mode}">
+                            {$output}
+                        </dts-transform>
+                    )
+};

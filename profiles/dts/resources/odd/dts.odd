@@ -78,6 +78,11 @@
         <body>
             <!-- Standalone. Division: text → front|body|back → div. Page: pb → p|lb|l within milestone chunk. -->
             <schemaSpec ident="dts" start="TEI">
+                <elementSpec ident="TEI" mode="add">
+                    <model  behaviour="pass-through">
+                        <param name="content" value=".//text"/>
+                    </model>
+                </elementSpec>
                 <elementSpec ident="text" mode="add">
                     <!-- parent::TEI: only the document text lists pages. Reconstructed text inside
                          model:milestone-chunk is wrapped in a div and must fall through to p|lb|l. -->
@@ -125,7 +130,7 @@
                         <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <!-- Select only cite units from the chunk so reconstructed text/body/div wrappers
                              are not re-processed (avoids re-entering page listing / nested pb models). -->
-                        <!-- <param name="content" value="model:milestone-chunk(., root(.)//pb, ./ancestor::text)//(p|lb|l)"/> -->
+                        <param name="content" value="model:milestone-chunk(., root(.)//pb, ./ancestor::text)//(p|lb|l)"/>
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="page" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>

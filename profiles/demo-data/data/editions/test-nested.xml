@@ -1,0 +1,743 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Reduced DTS test extract from skofjeloski-pasijon.xml: nested body sample, ~20 pages. -->
+<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:lang="slv" version="5.0" xml:id="test-nested">
+    <teiHeader xml:id="test-nested.header">
+        <fileDesc>
+            <titleStmt>
+                <title type="main">Test nested citation sample (reduced from Škofjeloški pasijon)</title><title type="edition">Elektronska znanstvenokritična izdaja</title>
+                <author>Oče Romuald Štandreški</author>
+                <respStmt>
+                    <resp>Uredila</resp>
+                    <name key="MOG">Matija Ogrin</name>
+                    <name key="MDT">Monika Deželak Trojar</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Diplomatični prepis, prevod latinskih in nemških delov besedila</resp>
+                    <name key="SIM">Primož Simoniti</name>
+                    <name key="MOG">Matija Ogrin</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Kritični prepis</resp>
+                    <name key="JFA">Jože Faganel</name>
+                    <name key="MOG">Matija Ogrin</name>
+                    <name key="JSK">Jožica Škofic</name>
+                    <name key="MSE">Matej Šekli</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Diplomatični prepis in prevod Listov ob kodeksu Škofjeloškega
+                        pasijona</resp>
+                    <name key="MDT">Monika Deželak Trojar</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Opombe k prepisom, študije, dopolnilno gradivo</resp>
+                    <name key="MOG">Matija Ogrin</name>
+                    <name key="MDT">Monika Deželak Trojar</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Računalniški zapis in redakcija TEI</resp>
+                    <name key="TER">Tomaž Erjavec</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Tehnična urednica, implementacija TEI Publisher</resp>
+                    <name key="MTU">Magdalena Turska</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Strokovni pregled</resp>
+                    <name key="KAH">Kozma Ahačič</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Fotografija in digitalni faksimile</resp>
+                    <name key="MZ">Marko Zaplatil</name>
+                </respStmt>
+
+                <respStmt>
+                    <resp>Digitalni faksimile kodeksa Škofjeloškega pasijona za to izdajo
+                        omogočil</resp>
+                    <name>Kapucinski samostan v Škofji Loki,</name>
+                    <name key="MBE">zanj p. Metod Benedik</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Digitalni faksimile sporedov Ljubljanskega pasijona za to izdajo
+                        omogočila</resp>
+                    <name>Semeniška knjižnica Ljubljana</name>
+                    <name key="MSM">zanjo dr. Marijan Smolik</name>
+                </respStmt>
+                <respStmt>
+                    <resp>Prevod povzetkov</resp>
+                    <name key="NGR">Nada Grošelj</name>
+                    <name key="DHO">Daniel Holl</name>
+                    <name key="SPA">Sandro Paolucci</name>
+                </respStmt>
+            </titleStmt>
+            <editionStmt>
+                <edition>1.0</edition>
+            </editionStmt>
+            <extent>1.3MB XML </extent>
+            <publicationStmt>
+                <authority>
+                    <name type="organisation"><ref target="https://isllv.zrc-sazu.si/">Inštitut za
+                            slovensko literaturo in literarne vede</ref> ZRC SAZU</name>
+                    <name type="place">Ljubljana</name>
+                </authority>
+                <publisher>
+                    <name type="organisation"><ref target="https://zalozba.zrc-sazu.si/sl">Založba
+                            ZRC</ref>, ZRC SAZU</name>
+                </publisher>
+                <pubPlace>Ljubljana</pubPlace>
+                <date>2026-02-15</date>
+                <date>2009-05-04</date>
+                <idno type="ISBN">ISBN 978-961-254-127-9</idno>
+                <idno type="RRSS">019</idno>
+                <availability>
+                    <p xml:lang="slv">Avtorske pravice za besedilo te izdaje določa licenca <ref target="https://creativecommons.org/licenses/by-nc/4.0/">Creative
+                            Commons Priznanje avtorstva-Nekomercialno 4.0 Mednarodna</ref>
+                    </p>
+                    <p xml:lang="slv">© Pravice za digitalni faksimile kodeksa s Škofjeloškim
+                        pasijonom in Listov ob kodeksu: Slovenska kapucinska provinca, Kapucinski
+                        samostan Škofja Loka </p>
+                    <p xml:lang="slv">© Pravice za digitalni faksimile sporedov Ljubljanskega
+                        pasijona: Semeniška knjižnica Ljubljana </p>
+                    <p xml:lang="eng">The copyright for the text of this edition is governed by the
+                        Creative Commons Attribution-NonCommercial 4.0 International License.</p>
+                    <p xml:lang="eng">© Rights for the digital facsimile of the codex with the
+                        Škofja Loka Passion and Letters accompanying the codex: Slovenian Capuchin
+                        Province, Capuchin Monastery Škofja Loka</p>
+                    <p xml:lang="eng">© Rights for the digital facsimile of the Ljubljana Passion
+                        programs: Seminary Library Ljubljana </p>
+                </availability>
+                <pubPlace>Ljubljana</pubPlace>
+            </publicationStmt>
+            <sourceDesc>
+                <p>Reduced test extract for DTS citation trees: critical text only, a few nested body divisions, and about 20 pages (pb).</p><p>Vir prepisov v tej izdaji so izvirni kodeks in dokumenti, ki jih hrani Kapucinski
+                    samostan Škofja Loka in so opisani v <hi>Registru rokopisov slovenskega
+                        slovstva,</hi> RRSS <ref target="https://rrss.manuscripta.zrc-sazu.si/rrss_ms_019">Ms 19</ref>.</p>
+            </sourceDesc>
+        </fileDesc>
+        <encodingDesc>
+            <projectDesc>
+                <p>
+                    <ref target="https://eziss.manuscripta.zrc-sazu.si">Elektronske
+                        znanstvenokritične izdaje slovenskega slovstva</ref>
+                </p>
+                <p>Delo za to izdajo sta financirali <ref target="https://www.aris-rs.si/sl/">Javna
+                        agencija za znanstvenoraziskovalno in inovacijsko dejavnost Republike
+                        Slovenije</ref> (ARIS) in <ref target="http://www.sazu.si/">Slovenska
+                        akademija znanosti in umetnosti</ref> (SAZU) v okviru raziskovalnih
+                    projektov in programov: <list>
+                        <item><hi>Elektronske znanstvenokritične izdaje slovenskega slovstva,</hi>
+                            1.7.2004–30.6.2007</item>
+                        <item><hi>Neznani rokopisi slovenskega slovstva 17. in 18. stoletja:
+                                informacijsko-tehnološko podprta evidenca, znanstvene objave in
+                                analize,</hi> 2008―2011 </item>
+                        <item><hi>Literarnozgodovinske, literarnoteoretične in metodološke
+                                raziskave,</hi> 2012―2027</item>
+                        <item><hi>Naravna in kulturna dediščina slovenskega naroda,</hi>
+                            2022–2027</item>
+                    </list>
+                </p>
+            </projectDesc>
+            <tagsDecl>
+                <namespace name="http://www.tei-c.org/ns/1.0">
+                    <tagUsage gi="TEI" occurs="1" />
+                    <tagUsage gi="facsimile" occurs="4" />
+                    <tagUsage gi="surface" occurs="170" />
+                    <tagUsage gi="desc" occurs="170" />
+                    <tagUsage gi="text" occurs="1" />
+                    <tagUsage gi="front" occurs="1" />
+                    <tagUsage gi="titlePage" occurs="1" />
+                    <tagUsage gi="docTitle" occurs="1" />
+                    <tagUsage gi="titlePart" occurs="2" />
+                    <tagUsage gi="docImprint" occurs="1" />
+                    <tagUsage gi="publisher" occurs="2" />
+                    <tagUsage gi="pubPlace" occurs="1" />
+                    <tagUsage gi="divGen" occurs="2" />
+                    <tagUsage gi="body" occurs="1" />
+                    <tagUsage gi="app" occurs="10" />
+                    <tagUsage gi="rdg" occurs="21" />
+                    <tagUsage gi="supplied" occurs="1" />
+                    <tagUsage gi="handShift" occurs="8" />
+                    <tagUsage gi="unclear" occurs="1" />
+                    <tagUsage gi="speaker" occurs="250" />
+                    <tagUsage gi="back" occurs="1" />
+                    <tagUsage gi="sp" occurs="268" />
+                    <tagUsage gi="stage" occurs="164" />
+                    <tagUsage gi="subst" occurs="37" />
+                    <tagUsage gi="gap" occurs="11" />
+                    <tagUsage gi="add" occurs="77" />
+                    <tagUsage gi="sic" occurs="38" />
+                    <tagUsage gi="corr" occurs="63" />
+                    <tagUsage gi="choice" occurs="647" />
+                    <tagUsage gi="abbr" occurs="610" />
+                    <tagUsage gi="expan" occurs="609" />
+                    <tagUsage gi="dateline" occurs="5" />
+                    <tagUsage gi="date" occurs="9" />
+                    <tagUsage gi="del" occurs="76" />
+                    <tagUsage gi="signed" occurs="8" />
+                    <tagUsage gi="salute" occurs="13" />
+                    <tagUsage gi="lg" occurs="24" />
+                    <tagUsage gi="l" occurs="2703" />
+                    <tagUsage gi="closer" occurs="12" />
+                    <tagUsage gi="opener" occurs="18" />
+                    <tagUsage gi="pb" occurs="448" />
+                    <tagUsage gi="figure" occurs="5" />
+                    <tagUsage gi="graphic" occurs="515" />
+                    <tagUsage gi="anchor" occurs="2" />
+                    <tagUsage gi="lb" occurs="608" />
+                    <tagUsage gi="table" occurs="5" />
+                    <tagUsage gi="row" occurs="196" />
+                    <tagUsage gi="cell" occurs="614" />
+                    <tagUsage gi="docAuthor" occurs="19" />
+                    <tagUsage gi="note" occurs="397" />
+                    <tagUsage gi="listBibl" occurs="3" />
+                    <tagUsage gi="bibl" occurs="113" />
+                    <tagUsage gi="ref" occurs="67" />
+                    <tagUsage gi="label" occurs="49" />
+                    <tagUsage gi="ptr" occurs="48" />
+                    <tagUsage gi="list" occurs="222" />
+                    <tagUsage gi="item" occurs="1337" />
+                    <tagUsage gi="div" occurs="342" />
+                    <tagUsage gi="head" occurs="391" />
+                    <tagUsage gi="emph" occurs="848" />
+                    <tagUsage gi="p" occurs="673" />
+                    <tagUsage gi="hi" occurs="559" />
+                    <tagUsage gi="byline" occurs="11" />
+                    <tagUsage gi="name" occurs="14" />
+                </namespace>
+            </tagsDecl>
+
+        </encodingDesc>
+        <profileDesc>
+            <langUsage>
+                <language ident="slv">
+                    <term xml:lang="slv">slovenščina</term>
+                    <term xml:lang="eng">Slovenian</term>
+                </language>
+                <language ident="lat">
+                    <term xml:lang="slv">latinščina</term>
+                    <term xml:lang="eng">Latin</term>
+                </language>
+                <language ident="ger">
+                    <term xml:lang="slv">nemščina</term>
+                    <term xml:lang="eng">German</term>
+                </language>
+                <language ident="eng">
+                    <term xml:lang="slv">angleščina</term>
+                    <term xml:lang="eng">English</term>
+                </language>
+            </langUsage>
+        </profileDesc>
+        <revisionDesc>
+            <change>
+                <date>2026-12-05</date>
+                <name>Magdalena Turska</name> Changed base ids and renumbered @xml:id and @n values 
+                via new Makefile partially using Tomaž's scripts. Regenerated the combined edition files.</change>
+            <change>
+                <date>2026-02-19</date>
+                <name>Matija Ogrin</name> Renumbered @xml values via Tomaž's scipts Makefile; then
+                decomposed the TEI document into 4 files, bound via XInclude. </change>
+            <change>
+                <date>2024-06-12</date>
+                <name>Matija Ogrin</name> Za prenovo izdaje v TEI Publisher pripel novo shemo, dodal
+                zahtevane @unit na milestone. Začel manjše urejanje (v bibliografiji priimki
+                poenoteni v navadnih, prej deloma v verzalkah).</change>
+            <change>
+                <date>2009-05-04</date>
+                <name>Matija Ogrin</name>, <name>Tomaž Erjavec</name> Izdaja 1.0.</change>
+            <change>
+                <date>2009-05-01</date>
+                <name>Matija Ogrin</name>, <name>Tomaž Erjavec</name> Dopolnila, popravki;
+                izboljšave prikaza.</change>
+            <change>
+                <date>2009-04-25</date>
+                <name>Tomaž Erjavec</name>,<name>Matija Ogrin</name>, <name>Monika Deželak
+                    Trojar</name> Popravki in dodatki; vnos kazalk za notranje sklicevanje;
+                integralni prikaz celotne izdaje.</change>
+            <change>
+                <date>2009-03-10</date>
+                <name>Matija Ogrin</name>
+                <name>Monika Deželak Trojar</name> Pisanje leksikalnih opomb, spremnih besedil,
+                dodatkov, preglednic; korekture.</change>
+            <change>
+                <date>2009-01-28</date>
+                <name>Matija Ogrin</name>Podrobnejše označevanje rok; pisanje kodikoloških opomb k
+                DP.</change>
+            <change>
+                <date>2009-01-19</date>
+                <name>Tomaž Erjavec</name>
+                <name>Matija Ogrin</name> Pretvorba v TEI P5; v kolofon vključen opis
+                rokopisa.</change>
+            <change>
+                <date>2009-01-17</date>
+                <name>Matija Ogrin</name>Pisanje spremnih besedil; oznake za odlomke v nemščini in
+                latinščini; dodan razdelek z "listi".</change>
+            <change>
+                <date>2008-10-26</date>
+                <name>Matija Ogrin</name>Vključil sklop z dodatki; tehnični popravki v prevodih in
+                KP; pisanje komentarja, spremnih besedil.</change>
+            <change>
+                <date>2008-09-29</date>
+                <name>Matija Ogrin</name>Uredniško usklajevanje; korekture prepisov; pisanje
+                spremnih besedil.</change>
+            <change>
+                <date>2008‒08‒06</date>
+                <name>Matija Ogrin</name>Preverjanje, popravljanje prepisov in označevanja (od sedme
+                podobe naprej); dodajanje opomb in označevanje rok.</change>
+            <change>
+                <date>2007‒12‒07</date>
+                <name>Matija Ogrin</name>Preverjanje, popravljanje prepisov in označevanja (do konca
+                šeste podobe); dodajanje opomb.</change>
+            <change>
+                <date>2007-07-13</date>
+                <name>Matija Ogrin</name>
+                <name>Tomaž Erjavec</name>Celotno besedilno gradivo ŠP in faksimili označeni ter
+                integrirani. Prva pretvorba v html.</change>
+            <change>
+                <date>2006-11-07</date>
+                <name>Matija Ogrin, </name>
+                <name>Alenka Maček</name>Pretvorba obeh prepisov v zapis TEI in ročno označevanje
+                osnovne strukture.</change>
+        </revisionDesc>
+    </teiHeader>
+    <text>
+       <front xml:id="test-nested.front">
+    <div xml:id="test-nested.front.1">
+        <pb facs="00_1" xml:id="test-nested.front.pb1" />
+            <titlePage>
+                <docAuthor>Oče Romuald Štandreški</docAuthor>
+                <docTitle>
+                    <titlePart type="main">Škofjeloški pasijon</titlePart>
+                    <titlePart type="edition">Elektronska znanstvenokritična izdaja</titlePart>
+                </docTitle>
+          
+                <byline>Uredila, opombe in študije napisala Matija Ogrin,
+                        <docAuthor>Monika Deželak Trojar</docAuthor>
+                </byline>
+                <byline>Diplomatični prepis, prevod latinskih in nemških delov besedila
+                        <docAuthor>Primož Simoniti</docAuthor>
+                </byline>
+                <byline>Kritični prepis <docAuthor>Jože Faganel</docAuthor>
+                    <docAuthor>Matija Ogrin</docAuthor>, <docAuthor>Jožica Škofic</docAuthor>,
+                        <docAuthor>Matej Šekli</docAuthor>
+                </byline>
+                <byline>Diplomatični prepis in prevod Listov ob kodeksu Škofjeloškega pasijona
+                        <docAuthor>Monika Deželak Trojar</docAuthor>
+                </byline>
+                <byline>Tehnična urednika <docAuthor>Tomaž Erjavec</docAuthor>, <docAuthor>Magdalena
+                        Turska</docAuthor>
+                </byline>
+               
+                <docImprint>
+                    <title type="series">
+                        <ref target="https://eziss.manuscripta.zrc-sazu.si">Elektronske znanstvenokritične izdaje slovenskega slovstva</ref>
+                    </title>
+                    <publisher>
+                        <ref target="http://isllv.zrc-sazu.si/sl#v">Inštitut za slovensko
+                        literaturo in literarne vede ZRC SAZU</ref>
+                    </publisher>
+                    <pubPlace>Ljubljana</pubPlace>
+                    <date>2009, 2026</date>
+                </docImprint>
+            </titlePage>
+        </div>
+            <div xml:id="test-nested.front.2">
+                <pb facs="00_1" xml:id="test-nested.front.pb2" />
+                <head>Predgovor</head>
+                <p xml:id="test-nested.front.p1" n="1"><hi rend="italic">Škofjeloški pasijon</hi>
+                    je najstarejše in malone edino ohranjeno dramsko besedilo baročne dobe v
+                    slovenskem jeziku. Je eden od prvovrstnih spomenikov slovenskega baročnega
+                    slovstva.</p>
+                <p xml:id="test-nested.front.p2" n="2">Raziskava, iz katere je nastala ta izdaja,
+                    se je usmerila k primarnemu viru: k samemu rokopisnemu kodeksu, v katerem nam je
+                    pater Romuald Štandreški (med svetom Lovrenc Marušič, 1676–1748) besedilo <hi rend="italic">Pasijona</hi> zapustil in izročil. Kodikološki podatki, ki jih
+                    je analiza izsledila, so podali osnovo za novo datacijo <hi rend="italic">Pasijona</hi> in pojasnili nekatere vidike njegove geneze. Nove podatke so
+                    bistveno pomnožila še pisma in listi iz dobe pred in po patru Romualdu, ki so se
+                    ohranili ob kodeksu s <hi rend="italic">Škofjeloškim pasijonom</hi> in so tu
+                    prvikrat prepisani in prevedeni.</p>
+                <p xml:id="test-nested.front.p3" n="3">Da bi naša izdaja <hi rend="italic">Pasijon</hi> in <hi rend="italic">Liste</hi> čim bolj vsestransko
+                    predstavila, jih prikazuje tako, da omogoča na rokopise več temeljno različnih
+                    pogledov: predstavi jih kot <list>
+                        <item>faksimile,</item>
+                        <item>diplomatično prepisano besedilo,</item>
+                        <item>kritično prepisan tekst s prevodom neslovenskih delov besedila.</item>
+                        <item>Poseben dodatek naše izdaje, ki ga omogoča le elektronski medij, je
+                            vključitev video posnetka uprizoritve <hi rend="italic">Pasijona</hi> iz
+                            leta 1999. Tako izdaja bralcu poda <hi rend="italic">Pasijon</hi> v loku
+                            od rokopisa vse do odrske realizacije besedila.</item>
+                    </list></p>
+                <p xml:id="test-nested.front.p4" n="4">Ta znanstvenokritična izdaja je nastala v
+                    elektronski obliki, iz nje je sledila tiskana knjiga z enakim besedilom. Poleg
+                    vsega, kar kritični izdaji nalaga filološko izročilo, je bil njen namen predvsem
+                    ta: poiskati čim več sledi izgubljene besedilne tradicije <hi rend="italic">Škofjeloškega pasijona</hi>, saj je bil ob svojem času univerzum kulture v
+                    malem: iz žive vere porojena ljudska pobožnost, hkrati pa tudi stvaritev
+                    slovenske literature in gledališča.</p>
+
+                <signed rend="right">Matija Ogrin</signed>
+                <dateline>v Ljubljani, na sredpostno nedeljo 2009</dateline>
+            </div>
+        </front>
+        <body>
+            <div xml:id="test-nested.crit">
+    <div type="crit" xml:id="test-nested.crit.1" xml:lang="slv">
+        <pb xml:id="test-nested.crit.pb1" facs="02r" />
+        <head xml:id="test-nested.crit.head1">Kritični prepis s prevodom neslovenskih delov
+            besedila</head>
+        <div xml:id="test-nested.crit.1.1">
+            <head xml:id="test-nested.crit.head2">V vednost prihodnji dobi o procesiji na
+                veliki petek</head>
+            <p xml:id="test-nested.crit.p1" n="1">Po ponovnem vztrajanju in gorečih
+                prošnjah presvetlega gospoda barona Antona pl. Ekarja, bratranca prevzvišenega
+                gospoda, gospoda knezoškofa freisinškega, zdajšnjega loškega glavarja in
+                predstojnika dobrotne in preslavne nadbratovščine presvetega Rešnjega telesa, skupaj
+                s posredovanjem celotnega zbora te bratovščine, je prečastiti oče provincial Krištof
+                iz Gradca s soglasjem častitega definitorija na naslednjem celovškem kapitlju
+                odobril in dovolil, da mi, kapucini tega loškega samostana, prevzamemo v častni
+                spomin prebridkega trpljenja našega Gospoda Jezusa Kristusa skrb in trud za sveto
+                procesijo na dan velikega petka in jo vodimo po dolžnem redu, vendar tako, da nas
+                vsako leto v januarju za to ponižno prosi kak uradni predstavnik bratovščine. Po teh
+                določilih so se začele <lb />
+                <date when="1721-03-03">prIpraVe, Da bI VIDeLe Verne očI prežaLostno <lb /> proCesIjo
+                    našega oDrešenIka, dne 3. marca.</date>
+            </p>
+
+            <p xml:id="test-nested.crit.p2" n="2">Procesijo je na ukaz prej imenovanega
+                zelo častitega očeta provinciala s svojim trudom in prizadevnostjo iz temeljev
+                postavil oče Romuald iz Štandreža, zdajšnji redni pridigar, pod gvardijanom očetom
+                Agatangelom iz Tolmina, in storil, da je prišla slovesno na svetlo v podobah in
+                upodobljenih skupinah vpričo silne množice ljudstva na stroške dobrotne bratovščine
+                presvetega Rešnjega telesa <date when="1721-04-11">11. aprila 1721</date>.</p>
+        </div>
+
+        <div xml:id="test-nested.crit.1.2">
+            <pb xml:id="test-nested.crit.pb2" facs="03r" />
+            <head xml:id="test-nested.crit.head3">Pred procesijo je treba vedeti</head>
+            <list xml:id="test-nested.crit.list1" type="trans">
+                <item xml:id="test-nested.crit.item1">Prvič. Ustanoviteljica in ohranjevalka
+                    te procesije v loškem mestu je dobrotna bratovščina presvetega Rešnjega telesa
+                    po svojih gospodih sobratih, gospodih (polni naslov) predstojniku in
+                    prisednikih, ki</item>
+                <item xml:id="test-nested.crit.item2">drugič, ko se bliža postni čas,
+                    pridejo v naš kapucinski samostan prosit voditelja procesije, koliko bi poslej
+                    še prevzel truda za nje prireditev, in sicer zato, da nam kapucinom ne bi bilo
+                    treba po predpisu prevzeti te procesije iz splošne miloščine in s prevelikim
+                    trudom. Drugič, kot je razvidno iz tega, gospodje nad procesijo niso kapucini,
+                    ampak bratovščina presvetega Rešnjega telesa.</item>
+                <item xml:id="test-nested.crit.item3">Tretjič. Na konventu bratovščine, ki
+                    je obravnaval procesijo, je bilo enkrat za vselej sklenjeno, da se daje za
+                    pripravo procesije petdeset goldinarjev nemške veljave in ne več.<note xml:id="test-nested.crit.note1" resp="#hF" place="foot" n="1">Pomni: 50 goldinarjev nemške veljave pa je 59 goldinarjev in 15 krajcarjev
+                        deželne veljave. In ta denar se vsako leto porabi za procesijo na veliki
+                        petek.</note>
+                    <pb xml:id="test-nested.crit.pb3" facs="03v" />Če pa bi si voditelj
+                    procesije iz te vsote upal postaviti káko novo podobo, naj jo postavi, vendar
+                    naj ne okrni <corr>dosedanje</corr> postavitve.</item>
+                <item xml:id="test-nested.crit.item4">Četrtič. Če voditelj procesije kaj
+                    potrebuje, naj pošlje slugo k blagajniku bratovščine: to je bil tokrat vrli
+                    gospod pl. Kossen; ta bo poskrbel za zaprošeno.</item>
+                <item xml:id="test-nested.crit.item5">Petič. Delavcem, npr. podobarju,
+                    mizarju itn., bo dal po preteku posta pismeno potrdilo o času in vrednosti
+                    dela.</item>
+                <item xml:id="test-nested.crit.item6">Šestič. Približno sredi posta bo pisal
+                    v okoliške župnije prečastitim gospodom župnikom, naj oznanijo ali dajo oznaniti
+                    procesijo in povabijo igralce, zlasti konjenike ali vojščake; na zboru pa bo dal
+                    oznaniti: prvič, čas za razdelitev oseb ali igralcev; drugič, čas za razdelitev
+                    oblačil; tretjič, oznaniti in povabiti bo dal nosače na veliki petek pri pridigi
+                    tako doma kakor tudi v vikariatu sv. Jakoba.</item>
+                <pb xml:id="test-nested.crit.pb4" facs="04r" />
+                </list>
+            </div>
+
+        <div xml:id="test-nested.crit.1.3">
+            <pb xml:id="test-nested.crit.pb6" facs="05r" />
+            <head xml:id="test-nested.crit.head4">Red procesije z igralci</head>
+            <stage xml:id="test-nested.crit.stage1">
+                <list xml:id="test-nested.crit.list5" type="trans">
+                    <item xml:id="test-nested.crit.item18">Prvič, na čelu gre voditelj v
+                        rdeči kuti, v roki nosi palico z zvezdo.</item>
+                    <item xml:id="test-nested.crit.item19">Drugič, za njim jaha na belcu
+                        Smrt z bobnom.</item>
+                    <item xml:id="test-nested.crit.item20">Tretjič, mož v črni kuti, nosi
+                        veliko črno zastavo, katere čop nosi majhen deček, tudi oblečen v
+                        črnino.</item>
+                </list>
+            </stage>
+        </div>
+
+        <div xml:id="test-nested.crit.1.4" type="scene" n="1">
+            <head xml:id="test-nested.crit.head5">Prva podoba <lb />Raj</head>
+
+            <stage xml:id="test-nested.crit.stage2">Na odru z rajem, kjer je prikazan padec
+                Adama, našega prvega očeta, je 7 igralcev. Nosi ga 20 mož.</stage>
+            <pb xml:id="test-nested.crit.pb7" facs="05v" />
+            <sp xml:id="test-nested.crit.sp1" n="1">
+                <speaker xml:id="test-nested.crit.speaker1">Angel z mečem</speaker>
+
+                <l n="1" xml:id="test-nested.crit.l1">Iz paradiža, tega veseliga luštniga
+                    kraja,</l>
+                <l n="2" xml:id="test-nested.crit.l2">poberite se, Adam inu Eva, vam angelc
+                        šraja!<note xml:id="test-nested.crit.note2" resp="#MOG" place="end" n="2"><hi rend="italic">šraja</hi> (šrajati) – vpije, kliče (nem. schreien
+                        – vpiti, kričati).</note></l>
+                <l n="3" xml:id="test-nested.crit.l3">Zakaj tukaj vas je ta kača močnu
+                    zapelala</l>
+                <l n="4" xml:id="test-nested.crit.l4">inu vas z velikimi nadlogami
+                    obdala.</l>
+                <l n="5" xml:id="test-nested.crit.l5">Tukaj je samo to prebivališe te
+                    nadolžnosti,</l>
+                <l n="6" xml:id="test-nested.crit.l6">katero ste vi tukaj skuzi greh
+                        zgubili.<note xml:id="test-nested.crit.note3" resp="#MOG" place="end" n="3">
+                        <hi rend="italic">skuzi greh zgubili</hi> – z grehom, zaradi greha
+                        izgubili.</note></l>
+                <l n="7" xml:id="test-nested.crit.l7">Poberite se tadaj h ti veliki
+                    revnosti,</l>
+                <l n="8" xml:id="test-nested.crit.l8">v kateri bote noč inu dan vpili.</l>
+            </sp>
+            <sp xml:id="test-nested.crit.sp2" n="2">
+                <speaker xml:id="test-nested.crit.speaker2">Hudič</speaker>
+
+                <l n="9" xml:id="test-nested.crit.l9">Ah Adam, ah Eva, koku dolgu sta ta
+                    vesele uživala,</l>
+                <l n="10" xml:id="test-nested.crit.l10">koku hitru gnado inu nadolžnost vašo
+                    zafračkala.</l>
+                <l n="11" xml:id="test-nested.crit.l11">Ste otli Bogu glih inu enaka
+                    biti,</l>
+                <l n="12" xml:id="test-nested.crit.l12">za tega vola ste mogli v moje roke
+                    priti.</l>
+                <l n="13" xml:id="test-nested.crit.l13">Jest sem vam po tem dobrim to hudu
+                    obudu,</l>
+                <l n="14" xml:id="test-nested.crit.l14">kokər ena kača veliko srečo
+                    oblubu;</l>
+                <l n="15" xml:id="test-nested.crit.l15">skuzi le-to pak je vsa nasreča čez
+                    vas stopila,<note xml:id="test-nested.crit.note4" resp="#MOG" place="end" n="4">
+                        <hi rend="italic">čez vas stopila</hi> – vas je doletela (nem. kommen über –
+                        doleteti, zadeti).</note></l>
+                <l n="16" xml:id="test-nested.crit.l16">le-ta je vas k mojim sužnim
+                        sturila.<note xml:id="test-nested.crit.note5" place="end" resp="#MOG" n="5">
+                        <hi rend="italic">k sužnim sturila</hi> – naredila za sužnje (nem. machen
+                        zum – narediti za).</note></l>
+            </sp>
+            <sp xml:id="test-nested.crit.sp3" n="3">
+                <speaker xml:id="test-nested.crit.speaker3">Eva</speaker>
+
+                <l n="17" xml:id="test-nested.crit.l17">Ah, koku poznu sem jest, sem jest
+                    spoznala,</l>
+                <l n="18" xml:id="test-nested.crit.l18">de skuzi jabuku bom jest sama sebe
+                    zapelala!</l>
+                <l n="19" xml:id="test-nested.crit.l19">Koku prevzetno sem jest ôtla k eni
+                    bogini biti</l>
+                <l n="20" xml:id="test-nested.crit.l20">jenu sama sebe glih Bogu
+                    sturiti.</l>
+                <l n="21" xml:id="test-nested.crit.l21">Skuzi katero pak sem sama sebe v
+                    nadloge pərpravla,</l>
+                <l n="22" xml:id="test-nested.crit.l22">inu və̀s človeški rod s tem strupam
+                    tega greha zadavla!</l>
+            </sp>
+
+            <pb xml:id="test-nested.crit.pb8" facs="06r" />
+            </div>
+
+        <div xml:id="test-nested.crit.1.6" type="scene" n="3">
+            <pb xml:id="test-nested.crit.pb23" facs="13v" />
+            <head xml:id="test-nested.crit.head7">Tretja podoba <lb />Gospodova
+                večerja</head>
+            <stage xml:id="test-nested.crit.stage21">To podobo peljeta dva konja, na njej je
+                12 apostolov in Kristus. Konja je doslej vselej dal na voljo strogi gospod pl.
+                Khossen; njega je treba prositi zanju.</stage>
+            <sp xml:id="test-nested.crit.sp27" n="27">
+                <speaker xml:id="test-nested.crit.speaker27">Kristus</speaker>
+                <l n="272" xml:id="test-nested.crit.l272">Ah, pəršla je moja ura inu
+                    čas,</l>
+                <l n="273" xml:id="test-nested.crit.l273">de se jest bodem movgu ločit od
+                    vas.</l>
+                <l n="274" xml:id="test-nested.crit.l274">Kir sem jest vas vseli močnu
+                    lubu,</l>
+                <l n="275" xml:id="test-nested.crit.l275">de bi bil vam ta večni lebən
+                    zadubu,</l>
+                <l n="276" xml:id="test-nested.crit.l276">jest bi otu rad še dalje pər vas
+                    ostati.</l>
+                <l n="277" xml:id="test-nested.crit.l277">Kir pa se morəm jest od vas
+                    pobrati,</l>
+                <l n="278" xml:id="test-nested.crit.l278">moja lubezən pak tega neče
+                    trpeti,</l>
+                <l n="279" xml:id="test-nested.crit.l279">de bi jest celu jemu proč od vas
+                    jəti,</l>
+                <l n="280" xml:id="test-nested.crit.l280">očem tedaj vseli pər vas
+                    prebivati,</l>
+                <l n="281" xml:id="test-nested.crit.l281">v štavti tega kruha<note xml:id="test-nested.crit.note34" resp="#MOG" place="end" n="34"><hi rend="italic">v štavti tega kruha</hi> – v podobi kruha (nem. Gestalt –
+                        podoba).</note> vselej pər vas ostati.</l>
+
+                <pb xml:id="test-nested.crit.pb24" facs="15r" />
+                <l n="282" xml:id="test-nested.crit.l282">Vzamite tadaj, to je moje živ
+                    telu,</l>
+                <l n="283" xml:id="test-nested.crit.l283">kateru bode za ves volni svet
+                    trpelu!</l>
+                <l n="284" xml:id="test-nested.crit.l284">Vzamite tudi ta kelih, v katerem
+                    je moja prava kri</l>
+                <l n="285" xml:id="test-nested.crit.l285">inu premislite, de vaš Mojster za
+                    vas rad smrt trpi.</l>
+                <l n="286" xml:id="test-nested.crit.l286">Če bote s čistəm srcam jedli inu
+                    pili,</l>
+                <l n="287" xml:id="test-nested.crit.l287">taku se bote na večne čase
+                    veselili.</l>
+                <l n="288" xml:id="test-nested.crit.l288">Oku pak bote le-to v naglavnim
+                    grehu prejeli,</l>
+                <l n="289" xml:id="test-nested.crit.l289">taku bote na vekomaj v pakli
+                    goreli.</l>
+                <l n="290" xml:id="test-nested.crit.l290">Ah, žalost! Ah, britkust moje
+                    dušice</l>
+                <l n="291" xml:id="test-nested.crit.l291">k tebi, nebeški Oča, žalostno
+                    kliče.</l>
+                <l n="292" xml:id="test-nested.crit.l292">Vsi moj glidi so s težavami
+                    obdani,</l>
+                <l n="293" xml:id="test-nested.crit.l293">kir jest vidəm eniga zapelaniga
+                    med vami.</l>
+                <l n="294" xml:id="test-nested.crit.l294">On bode mene mojəm savražnikam čez
+                        dal<note xml:id="test-nested.crit.note35" resp="#MOG" place="end" n="35"><hi rend="italic">čez dal</hi> (čez-dati) – predal, izročil (nem.
+                        übergeben).</note></l>
+                <l n="295" xml:id="test-nested.crit.l295">inu me tem Judam za trideseti
+                    srebrnikov predal.</l>
+            </sp>
+
+            <sp xml:id="test-nested.crit.sp28" n="28">
+                <speaker xml:id="test-nested.crit.speaker28">Peter</speaker>
+                <l n="296" xml:id="test-nested.crit.l296">O, moj Ioannes, vpraši, kodu bi
+                    jəmu le-ta biti,</l>
+                <l n="297" xml:id="test-nested.crit.l297">od kateriga je on le-to začel
+                    govoriti.</l>
+                <l n="298" xml:id="test-nested.crit.l298">On bi bil vreden, de bi se zemla
+                    odprla,</l>
+                <l n="299" xml:id="test-nested.crit.l299">jəno njega taku nahvaležniga
+                    požrla.</l>
+            </sp>
+
+            <sp xml:id="test-nested.crit.sp29" n="29">
+                <speaker xml:id="test-nested.crit.speaker29">Janez</speaker>
+                <l n="300" xml:id="test-nested.crit.l300">Kodu je taisti? Povej nam, kateri
+                    bi jəmu to sturiti</l>
+                <l n="301" xml:id="test-nested.crit.l301">jəno tebe bi otu s tem trplejnam
+                    umoriti!</l>
+                <l n="302" xml:id="test-nested.crit.l302">Koku bi le-to sturu za te
+                    dobrote,</l>
+                <l n="303" xml:id="test-nested.crit.l303">kir si ga ti vzel pod toje
+                    perote.</l>
+            </sp>
+
+            <pb xml:id="test-nested.crit.pb25" facs="15v" />
+            </div>
+
+        <div xml:id="test-nested.crit.1.17">
+            <pb xml:id="test-nested.crit.pb55" facs="30v" />
+            <head xml:id="test-nested.crit.head18">Splošni spored celotne procesije za
+                voditelja in njegove</head>
+            <div xml:id="test-nested.crit.1.17.1">
+                <head xml:id="test-nested.crit.head19">Njen prvi del</head>
+                <list xml:id="test-nested.crit.list17" type="trans">
+                    <item xml:id="test-nested.crit.item75">Najprej gre voditelj v rdeči
+                        halji in s palico z zvezdo.</item>
+                    <item xml:id="test-nested.crit.item76">Drugič jaha Smrt z bobnom.</item>
+                    <item xml:id="test-nested.crit.item77">Tretjič mož v črni halji, ki nosi
+                        črno zastavo.</item>
+                    <item xml:id="test-nested.crit.item78">Četrtič deček, ki nosi čop
+                        zastave.</item>
+                </list>
+
+                <label xml:id="test-nested.crit.label1">Prva podoba
+                    <lb /><corr>Raj</corr></label>
+                <list xml:id="test-nested.crit.list18" type="trans">
+                    <item xml:id="test-nested.crit.item79">5. Raj. <lb />Tukaj mora gospod
+                        ordinant poiskati za nošnjo 20 mož.</item>
+                    <item xml:id="test-nested.crit.item80">6. Adamovi otroci v parih,
+                        kolikor jih je mogoče postaviti.</item>
+                    <item xml:id="test-nested.crit.item81">7. <list xml:id="test-nested.crit.list19" type="trans">
+                            <item xml:id="test-nested.crit.item82">Kovaška bratovščina z
+                                dvema angeloma, eden nosi kelih, drugi mošnjo.</item>
+                            <item xml:id="test-nested.crit.item83">Lončarska bratovščina z
+                                dvema angeloma, eden nosi vrvi, drugi meč.</item>
+                            <item xml:id="test-nested.crit.item84">Čevljarska bratovščina z
+                                dvema angeloma, eden nosi šibo, drugi steber.</item>
+                            <item xml:id="test-nested.crit.item85">Pekovska bratovščina z
+                                dvema angeloma, prvi nosi suknjo, drugi žeblje.</item>
+                            <item xml:id="test-nested.crit.item86">Mesarska bratovščina z
+                                dvema angeloma, prvi nosi gobo, drugi lestev.</item>
+                            <pb xml:id="test-nested.crit.pb56" facs="31r" />
+                            <item xml:id="test-nested.crit.item87">Krojaška bratovščina z
+                                dvema angeloma, prvi nosi krono, drugi petelina.</item>
+                        </list></item>
+                </list>
+
+                <label xml:id="test-nested.crit.label2">Druga podoba <lb />Smrt</label>
+
+                <list xml:id="test-nested.crit.list20" type="trans">
+                    <item xml:id="test-nested.crit.item88">8. To podobo nosi 10 mož.</item>
+                    <item xml:id="test-nested.crit.item89">9. <list xml:id="test-nested.crit.list21" type="trans">
+                            <item xml:id="test-nested.crit.item90">Mrtvaška konjenica na
+                                konjih.</item>
+                            <item xml:id="test-nested.crit.item91">Smrt s peščeno
+                                uro.</item>
+                            <item xml:id="test-nested.crit.item92">Papež.</item>
+                            <item xml:id="test-nested.crit.item93">Dva kardinala.</item>
+                            <item xml:id="test-nested.crit.item94">Škof.</item>
+                            <item xml:id="test-nested.crit.item95">Papeški poslanec.</item>
+                            <item xml:id="test-nested.crit.item96">Dva gospoda kanonika v
+                                modrem.</item>
+                            <item xml:id="test-nested.crit.item97">En kanonik v
+                                rdečem.</item>
+                            <item xml:id="test-nested.crit.item98">Župnik.</item>
+                            <item xml:id="test-nested.crit.item99">Dva kaplana.</item>
+                            <lb />
+                            <item xml:id="test-nested.crit.item100">Smrt z zastavo.</item>
+                            <item xml:id="test-nested.crit.item101">Cesar z dvema
+                                pažema.</item>
+                            <item xml:id="test-nested.crit.item102">Kralj z dvema
+                                pažema.</item>
+                            <item xml:id="test-nested.crit.item103">Nadvojvoda.</item>
+                            <item xml:id="test-nested.crit.item104">Dva volilna
+                                kneza.</item>
+                            <item xml:id="test-nested.crit.item105">Grof.</item>
+                            <pb xml:id="test-nested.crit.pb57" facs="31v" />
+                            <item xml:id="test-nested.crit.item106">Baron.</item>
+                            <item xml:id="test-nested.crit.item107">Gospod in
+                                deželjan.</item>
+                            <item xml:id="test-nested.crit.item108">Višji plemič.</item>
+                            <item xml:id="test-nested.crit.item109">Plemič.</item>
+                            <item xml:id="test-nested.crit.item110">Meščan.</item>
+                            <item xml:id="test-nested.crit.item111">Župan.</item>
+                            <item xml:id="test-nested.crit.item112">Kmet.</item>
+                            <item xml:id="test-nested.crit.item113">Berač.</item>
+                        </list>
+                    </item>
+
+                    <item xml:id="test-nested.crit.item114">10. <list xml:id="test-nested.crit.list22" type="trans">
+                            <item xml:id="test-nested.crit.item115">Četa mrtvakov.</item>
+                            <item xml:id="test-nested.crit.item116">Smrt, peš, s
+                                koso.</item>
+                            <item xml:id="test-nested.crit.item117">6 majhnih
+                                mrtvakov.</item>
+                        </list>
+                    </item>
+
+                    <item xml:id="test-nested.crit.item118">11. <list xml:id="test-nested.crit.list23" type="trans">
+                            <item xml:id="test-nested.crit.item119">Peklenska
+                                konjenica.</item>
+                            <item xml:id="test-nested.crit.item120">Hudič z vilami.</item>
+                            <item xml:id="test-nested.crit.item121">Hudič z zastavo.</item>
+                            <item xml:id="test-nested.crit.item122">Hudič z drevesom.</item>
+                            <item xml:id="test-nested.crit.item123">Štirje hudiči, ki
+                                peljejo Dušo.</item>
+                            <item xml:id="test-nested.crit.item124">Lucifer z dvema
+                                hudičema.</item>
+                        </list></item>
+
+                    <item xml:id="test-nested.crit.item125">12. 6 velikih apostolov,
+                        peš.</item>
+                    <item xml:id="test-nested.crit.item126">13. Dva dečka, ki pojeta
+                        hozano.</item>
+                    <pb xml:id="test-nested.crit.pb58" facs="32r" />
+                    </list>
+            </div>
+
+            <pb xml:id="test-nested.crit.pb60" facs="33r" />
+            </div>
+
+        </div>
+    </div>
+            </body>
+        </text>
+</TEI>

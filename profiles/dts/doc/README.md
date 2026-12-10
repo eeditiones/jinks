@@ -14,6 +14,7 @@ The implementation aims to be fully compliant with the 1.0 version of the DTS sp
 - A **DTS browser** page (`dts.html`) with collection navigation, pagination, and a raw JSON-LD viewer. Reachable via a *DTS* link added automatically to the navigation menu.
 - A **server discovery** helper (`/api/dts/list`) that lists all installed applications exposing a DTS API.
 - A **resource import** helper (`/api/dts/import`) for pulling documents from remote DTS servers into the local database.
+- An **ODD transform** helper (`/api/dts/transform`) for debugging citation ODD output (`document`, `odd`, `mode`; defaults to `editions/test-nested.xml` + `dts.odd` + `dts-cite-pages`).
 
 ## Configuration
 

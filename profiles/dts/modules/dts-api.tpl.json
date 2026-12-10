@@ -339,6 +339,54 @@
                     }
                 }
             }
+        },
+        "/api/dts/transform": {
+            "get": {
+                "summary": "Transform a document with an ODD",
+                "description": "Development helper: run a TEI document through a compiled ODD with a given processing-model mode (e.g. dts-cite or dts-cite-pages). Defaults target editions/test-nested.xml and dts.odd.",
+                "operationId": "dts:transform",
+                "tags": ["dts"],
+                "parameters": [
+                    {
+                        "name": "document",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "editions/test-nested.xml"
+                        },
+                        "description": "Document path relative to the application data root"
+                    },
+                    {
+                        "name": "odd",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "dts.odd"
+                        },
+                        "description": "ODD file name under resources/odd (e.g. dts.odd)"
+                    },
+                    {
+                        "name": "mode",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "dts-cite-pages"
+                        },
+                        "description": "Value passed as $parameters?mode to the ODD transform"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "ODD transform result (application/xml)",
+                        "content": {
+                            "application/xml": {
+                                "schema": { "type": "string", "format": "xml" }
+                            }
+                        }
+                    },
+                    "404": { "description": "Document or ODD not found" }
+                }
+            }
         }
     },
     "security": [
