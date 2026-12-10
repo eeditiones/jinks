@@ -126,11 +126,14 @@
                     </model>
                 </elementSpec>
                 <elementSpec ident="pb" mode="add">
-                    <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through">
+                    <model predicate="$mode='dts-cite-inner'" behaviour="omit">
+                        <!-- avoid re-entering page listing in reconstructed document fragments -->
+                    </model>
+                    <model predicate="$parameters?mode='dts-cite-pages'" behaviour="pass-through" pb:mode="dts-cite-inner">
                         <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <!-- Select only cite units from the chunk so reconstructed text/body/div wrappers
                              are not re-processed (avoids re-entering page listing / nested pb models). -->
-                        <param name="content" value="model:milestone-chunk(., root(.)//pb, ./ancestor::text)//(p|lb|l)"/>
+                        <param name="content" value="model:milestone-chunk(., root(.)//pb, ./ancestor::text)"/>
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="page" identifier="[[id]]">[[content]]</citeStructure></pb:template>
                     </model>
                 </elementSpec>
@@ -151,6 +154,12 @@
                         <param name="id" value="if (@xml:id) then string(@xml:id) else ('exist:' || util:node-id(.))"/>
                         <pb:template xml:space="preserve" xmlns=""><citeStructure citeType="verse" identifier="[[id]]"/></pb:template>
                     </model>
+                </elementSpec>
+                <elementSpec ident="*" mode="add">
+                    <model behaviour="pass-through"/>
+                </elementSpec>
+                <elementSpec ident="text()" mode="add">
+                    <model behaviour="omit"/>
                 </elementSpec>
             </schemaSpec>
         </body>
