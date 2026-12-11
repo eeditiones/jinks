@@ -26,7 +26,7 @@ RUN set -eu; \
 
 FROM ghcr.io/eeditiones/builder:latest AS builder
 
-ARG ROUTER_VERSION=1.13.1
+ARG ROUTER_VERSION=2.1.4
 ARG CRYPTO_VERSION=6.0.1
 ARG JWT_VERSION=2.0.2
 
