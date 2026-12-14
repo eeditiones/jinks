@@ -568,7 +568,7 @@
                     <model predicate="$parameters?mode='toc'" behaviour="omit"/>
                     <model output="print" behaviour="omit"/>
                     <model output="typst" behaviour="inline">
-                        <desc>Inline page-break marker: |&lt;n&gt; in a small font. A
+                        <desc>Inline page-break marker: | in a small font. A
                             margin note per page break is too loud in a running text —
                             the number belongs next to the break it marks.</desc>
                         <param name="content" value="'|' || @n"/>
@@ -1178,7 +1178,7 @@ flex-wrap: wrap;
                     <model predicate="$parameters?display='browse' or $parameters?mode=('breadcrumb', 'toc', 'register', 'register-details')" behaviour="inline"/>
                     <model predicate="@key or @ref" behaviour="alternate" cssClass="persName context">
             <param name="default" value="."/>
-            <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := id($key, collection($global:register-root)/id('pb-persons')) return if (count($resolved)) then $resolved else $key"/>
+            <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := collection($global:register-root)/id('pb-persons') ! id($key, .) return if (count($resolved)) then $resolved else $key"/>
         </model>
                     <model behaviour="inline"/>
                 </elementSpec>
@@ -1218,7 +1218,7 @@ flex-wrap: wrap;
                     </model>
                     <model predicate="@key or @ref" behaviour="alternate" cssClass="persName context">
             <param name="default" value="."/>
-            <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := id($key, collection($global:register-root)/id('pb-persons')) return if (count($resolved)) then $resolved else $key"/>
+            <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := collection($global:register-root)/id('pb-persons') ! id($key, .) return if (count($resolved)) then $resolved else $key"/>
         </model>
                     <model behaviour="inline"/>
                 </elementSpec>
@@ -1227,7 +1227,7 @@ flex-wrap: wrap;
                     <model output="print" behaviour="inline"/>
                     <model output="docx" behaviour="inline"/>
                     <model predicate="@key and $parameters?mode='register-details'" behaviour="inline">
-                        <param name="content" value="let $key:= head((@key, @ref)) return id($key, collection($global:register-root)/id('pb-places'))/placeName[@type='main']/string()"/>
+                        <param name="content" value="let $key:= head((@key, @ref)) return collection($global:register-root)/id('pb-places') ! id($key, .)/placeName[@type='main']/string()"/>
                     </model>
                     <model predicate="$parameters?display='browse' or $parameters?mode=('breadcrumb', 'toc', 'title')" behaviour="inline"/>
                     <model predicate="$parameters?mode='register'" behaviour="pass-through">
@@ -1252,7 +1252,7 @@ flex-wrap: wrap;
                     </model>
                     <model predicate="@key or @ref" behaviour="alternate" cssClass="placeName context">
                         <param name="default" value="."/>
-                        <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := id($key, collection($global:register-root)/id('pb-places')) return if (count($resolved)) then $resolved else $key"/>
+                        <param name="alternate" value="let $key:= head((@key, @ref)), $resolved := collection($global:register-root)/id('pb-places') ! id($key, .) return if (count($resolved)) then $resolved else $key"/>
                     </model>
                     <model behaviour="inline"/>
                 </elementSpec>
@@ -1260,7 +1260,7 @@ flex-wrap: wrap;
                     <model output="fo" behaviour="inline"/>
                     <model output="print" behaviour="inline"/>
                     <model predicate="@key and $parameters?mode='register-details'" behaviour="inline">
-            <param name="content" value="let $key:= head((@key, @ref)) return id($key, collection($global:register-root)/id('pb-organizations'))/placeName[@type='main']/string()"/>
+            <param name="content" value="let $key:= head((@key, @ref)) return collection($global:register-root)/id('pb-organizations') ! id($key, .)/placeName[@type='main']/string()"/>
         </model>
                     <model predicate="$parameters?display='browse' or $parameters?mode='breadcrumb' or $parameters?mode='toc'" behaviour="inline"/>
                     <model predicate="$parameters?mode='register'" behaviour="pass-through">
@@ -1285,7 +1285,7 @@ flex-wrap: wrap;
                     </model>
                     <model predicate="@key or @ref" behaviour="alternate" cssClass="orgName context">
             <param name="default" value="."/>
-            <param name="alternate" value="let $key:= head((@key, @ref)) return id($key, collection($global:register-root)/id('pb-organizations'))"/>
+            <param name="alternate" value="let $key:= head((@key, @ref)) return collection($global:register-root)/id('pb-organizations') ! id($key, .)"/>
         </model>
                     <model behaviour="inline"/>
                 </elementSpec>
