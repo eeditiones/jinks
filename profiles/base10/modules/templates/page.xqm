@@ -307,6 +307,21 @@ declare %private function page:wrap-ssr($nodeId as item()?, $content as item()?,
 };
 
 (:~ Dynamic ODD transform path used when the static cache has no matching part. :)
+(:~
+ : Request parameters which pb-view forwards to the ODD. pb-view takes every
+ : parameter of the page URL into its state (see pb-view._setState) and sends
+ : it as user.<name> to the parts API, which passes it to the ODD as
+ : $parameters?<name>. Mirror this, so the server-side rendered fragment matches.
+ :)
+declare %private function page:url-parameters() as map(*) {
+    map:merge(
+        for $name in request:get-parameter-names()
+        where not($name = ("odd", "view", "columnSeparator", "xpath", "nodeId", "path", "root"))
+        return
+            map:entry($name, request:get-parameter($name, ()))
+    )
+};
+
 declare %private function page:content-dynamic($context as map(*), $xpath as xs:string?, $params as map(*)?) {
     let $view := head(($context?doc?view, $config:default-view))
     let $xml := page:fragment($context, $context?doc?content, $view, $context?doc?path, $xpath)
@@ -319,7 +334,7 @@ declare %private function page:content-dynamic($context as map(*), $xpath as xs:
                     pages:get-content($xml?config, $xml?data)
             let $nodeId := util:node-id($xml?data[1])
             let $rendered := page:unwrap-body(
-                pages:process-content($content, $xml?data, $xml?config, map:merge((map { "webcomponents": 7 }, $params)), ())
+                pages:process-content($content, $xml?data, $xml?config, map:merge((map { "webcomponents": 7 }, page:url-parameters(), $params)), ())
             )
             (: process-content collects footnotes into a sibling <div class="footnotes">
              : (wrapping everything in a content div). Split it out so the markup
