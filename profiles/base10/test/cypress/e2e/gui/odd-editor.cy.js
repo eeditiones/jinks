@@ -87,7 +87,9 @@ describe('TEI-Publisher ODD Editor', () => {
       cy.get('oddity-odd-editor .oddity-source').should('be.visible')
       cy.get('oddity-odd-editor oddity-editor').should('not.be.visible')
       // CodeMirror only renders the lines in view, so check for text near the top
-      cy.get('oddity-odd-editor .oddity-source .cm-content')
+      cy.get('oddity-odd-editor .oddity-source')
+        .shadow()
+        .find('.cm-content')
         .should('contain.text', 'teiHeader')
       cy.get('oddity-odd-editor .oddity-views').contains('button', 'Form').click()
       cy.get('oddity-odd-editor oddity-editor').should('be.visible')
