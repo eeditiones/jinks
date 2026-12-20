@@ -250,19 +250,10 @@ describe('API', () => {
         const appUri = `https://e-editiones.org/apps/${appId}`
         const repoXQuery = `repo:undeploy('${appUri}'), repo:remove('${appUri}')`
 
-        cy.request({
-          method: 'GET',
-          url: 'http://localhost:8080/exist/rest/db',
-          auth: { user: 'admin', pass: '' },
-          qs: {
-            _query: repoXQuery,
-            _wrap: 'no'
-          },
-          failOnStatusCode: false
-        }).then(({ status, body }) => {
+        cy.existQuery(repoXQuery, { failOnFault: false }).then(({ fault, result }) => {
           // Cleanup may fail if app wasn't deployed, which is fine
-          if (status === 200) {
-            cy.wrap(body).should('match', /result="ok"/)
+          if (!fault) {
+            cy.wrap(result).should('match', /result="ok"/)
           }
         })
       }

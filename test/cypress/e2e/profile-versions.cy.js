@@ -14,23 +14,8 @@ describe('profile version tracking', () => {
     resolve: []
   }
 
-  function existQuery(query) {
-    return cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/exist/rest/db',
-      auth: { user: 'admin', pass: '' },
-      qs: { _query: query, _wrap: 'no' }
-    })
-  }
-
   function cleanupApp() {
-    return cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/exist/rest/db',
-      auth: { user: 'admin', pass: '' },
-      qs: { _query: `repo:undeploy('${appUri}'), repo:remove('${appUri}')`, _wrap: 'no' },
-      failOnStatusCode: false
-    })
+    return cy.existQuery(`repo:undeploy('${appUri}'), repo:remove('${appUri}')`, { failOnFault: false })
   }
 
   beforeEach(() => {
@@ -67,12 +52,12 @@ describe('profile version tracking', () => {
       }).its('status').should('eq', 200)
 
       // Verify jinks version is recorded in .jinks-versions.json
-      existQuery(`json-doc('/db/apps/${testAppAbbrev}/.jinks-versions.json')?jinks`).then((response) => {
-        expect(response.body).to.match(/^\d+\.\d+\.\d+$/)
+      cy.existQuery(`json-doc('/db/apps/${testAppAbbrev}/.jinks-versions.json')?jinks`).then(({ values }) => {
+        expect(values[0]).to.match(/^\d+\.\d+\.\d+$/)
       })
 
       // Step 2: Downgrade recorded profile version to simulate older app
-      existQuery(
+      cy.existQuery(
         `let $c := json-doc('/db/apps/${testAppAbbrev}/.jinks-versions.json') ` +
         `return xmldb:store('/db/apps/${testAppAbbrev}', '.jinks-versions.json', ` +
         `serialize(map:merge(($c, map { 'profiles': map { 'upload': '0.0.1' } })), map { 'method': 'json' }))`
