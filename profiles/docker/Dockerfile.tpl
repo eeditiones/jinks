@@ -69,6 +69,30 @@ ADD [[ string(if ($docker?externalXar($fileName) instance of xs:string) then $do
 [% endfor %]
 [% endif %]
 
+# Hardened eXist configuration, using the same stylesheets as ghcr.io/jinntec/base:
+# REST directory listing hidden, XQuery and XUpdate submission disabled,
+# RESTXQ off, no guest fallback for XML-RPC.
+FROM duncdrum/existdb:${EXIST_VERSION} AS exist_conf
+
+FROM debian:13-slim AS conf
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends xsltproc \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /tmp
+COPY --from=exist_conf /exist/etc/conf.xml conf.xml
+COPY --from=exist_conf /exist/etc/webapp/WEB-INF/web.xml web.xml
+ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/conf-transform.xsl conf-transform.xsl
+ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/web-transform.xsl web-transform.xsl
+RUN set -eu; \
+    xsltproc conf-transform.xsl conf.xml > conf_prod.xml; \
+    xsltproc web-transform.xsl web.xml > web_prod.xml; \
+    for p in xquery-submission xupdate-submission; do \
+        grep -A1 "<param-name>$p</param-name>" web_prod.xml | grep -q '>disabled<' \
+            || { echo "$p is not disabled" >&2; exit 1; }; \
+    done; \
+    grep -A1 '<param-name>hidden</param-name>' web_prod.xml | grep -q '>true<' \
+        || { echo "hidden is not true" >&2; exit 1; }
+
 FROM duncdrum/existdb:${EXIST_VERSION} AS build_local
 
 ARG USR=root
@@ -78,9 +102,11 @@ ONBUILD COPY --from=builder /tmp/*.xar /exist/autodeploy/
 ONBUILD COPY --from=libs /tmp/004.xar /exist/autodeploy/004.xar
 ONBUILD COPY --from=libs /tmp/005.xar /exist/autodeploy/005.xar
 ONBUILD COPY --from=builder /tmp/[[$pkg?abbrev]]/build/*.xar /exist/autodeploy/006.xar
+ONBUILD COPY --from=conf /tmp/conf_prod.xml /exist/etc/conf.xml
+ONBUILD COPY --from=conf /tmp/web_prod.xml /exist/etc/webapp/WEB-INF/web.xml
 
 # TODO(DP): Tagging scheme add EXIST_VERSION to the tag
-FROM  ghcr.io/jinntec/base:main AS build_prod
+FROM  ghcr.io/jinntec/base:release AS build_prod
 
 # NOTE the start URL http://localhost:8080/exist/apps/[[$pkg?abbrev]]/index.html 
 ARG PUBLISHER_VERSION
