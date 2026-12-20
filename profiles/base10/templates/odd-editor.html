@@ -18,11 +18,6 @@
         "templating": {
             "extends": "templates/layouts/base.html"
         },
-        "script": {
-            "extra-components": [
-                "pb-odd-editor"
-            ]
-        },
         "menu": {
             "login": true
         }
@@ -30,14 +25,56 @@
     ---
     [% template styles %]
     <style>
-        pb-odd-editor {
-            width: 100%;
+        /* main is a flex container filling the window below the header: take all of it */
+        oddity-odd-editor {
+            flex: 1;
+            min-width: 0;
+            --oddity-height: auto;
+        }
+        /* the editor's colours and font from the app's theme: jinks' text, background,
+           border and primary colours; lighter shades are mixed from those, as palettes
+           differ in how far their scale spreads. Syntax, warning and error colours, and
+           the code font, stay the editor's own. */
+        oddity-odd-editor, .oddity-menu {
+            --oddity-fg: var(--jinks-color-primary);
+            --oddity-panel: var(--jinks-background-color);
+            --oddity-accent: var(--jinks-colors-600);
+            --oddity-accent-fg: var(--jinks-colors-light);
+            --oddity-line: var(--jinks-color-border);
+            --oddity-sans: var(--jinks-base-font-family);
+            --oddity-bg: color-mix(in srgb, var(--oddity-fg) 4%, var(--oddity-panel));
+            --oddity-panel-2: var(--oddity-bg);
+            --oddity-muted: color-mix(in srgb, var(--oddity-fg) 62%, var(--oddity-panel));
+            --oddity-faint: color-mix(in srgb, var(--oddity-fg) 42%, var(--oddity-panel));
+            --oddity-line-2: color-mix(in srgb, var(--oddity-line) 60%, var(--oddity-panel));
+            --oddity-btn-line: color-mix(in srgb, var(--oddity-fg) 22%, var(--oddity-panel));
+            --oddity-hover: color-mix(in srgb, var(--oddity-accent) 8%, var(--oddity-panel));
+            --oddity-accent-soft: color-mix(in srgb, var(--oddity-accent) 14%, var(--oddity-panel));
+        }
+        /* dark mode (the dark-mode feature): light text on the dark background */
+        [data-theme="dark"] :is(oddity-odd-editor, .oddity-menu), [data-theme="dark"].oddity-menu {
+            --oddity-fg: var(--jinks-color-inverse, var(--jinks-colors-50));
+            --oddity-accent: color-mix(in srgb, var(--oddity-fg) 85%, var(--oddity-panel));
+            --oddity-accent-fg: var(--oddity-panel);
+            --oddity-line: color-mix(in srgb, var(--oddity-fg) 18%, var(--oddity-panel));
         }
     </style>
     [% endtemplate %]
-    <pb-odd-editor output-root="[[ ($config:output-root, $config:app-root || '/transform')[1] ]]"
+    [% template scripts %]
+    [% let $oddEditor = ($context?script?odd-editor, '')[1] %]
+    [% if $oddEditor = 'local' %]
+    <script type="module" src="[[ $context-path ]]/resources/lib/odd-editor.js"></script>
+    [% elif matches($oddEditor, '^https?://') %]
+    <!-- for testing a development build: the address of its dev server, e.g. http://localhost:8020 -->
+    <script type="module" src="[[ replace($oddEditor, '/+$', '') ]]/dist/tei-publisher.js"></script>
+    [% else %]
+    <script type="module" src="https://cdn.jsdelivr.net/npm/@teipublisher/odd-editor[[ if ($oddEditor) then '@' || $oddEditor else () ]]/dist/tei-publisher.js"></script>
+    [% endif %]
+    [% endlet %]
+    [% endtemplate %]
+    <oddity-odd-editor output-root="[[ ($config:output-root, $config:app-root || '/transform')[1] ]]"
     root-path="[[ $config:odd-root ]]"
     output-prefix="transform"
     odd="[[ request:get-parameter('odd', ()) ]]">
-    </pb-odd-editor>
+    </oddity-odd-editor>
 </main>

@@ -37,6 +37,13 @@ build({
 	}
 });
 
+// The ODD editor of generated apps (used when script.odd-editor is 'local'): a self-contained bundle from @teipublisher/odd-editor
+fs.mkdirSync('profiles/base10/resources/lib', { recursive: true });
+fs.copyFileSync(
+    require.resolve('@teipublisher/odd-editor/tei-publisher.js'),
+    'profiles/base10/resources/lib/odd-editor.js'
+);
+
 console.log('Compiling SASS for tei-publisher web components');
 // Compile SASS for tei-publisher web components
 const sassResult = sass.compile('profiles/theme-base10/resources/sass/pico-components.sass', {

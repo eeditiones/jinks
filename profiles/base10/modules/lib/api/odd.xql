@@ -188,11 +188,21 @@ declare function oapi:save-odd($request as map(*)) {
 return
     if ($canWrite) then
 (: let $orig := doc($root || "/" || $request?parameters?odd) :)
-        let $odd := oapi:add-tags-decl(doc($root || "/" || $request?parameters?odd))
-        let $oddPath := analyze-string($request?parameters?odd, '\.odd')//fn:non-match/string()
+        let $updated :=
+            (: The ODD editor of @teipublisher/odd-editor sends the whole ODD as text/plain,
+               stored exactly as sent: eXist's parsing of an application/xml body changes
+               namespace prefixes after elements resetting the default namespace (pb:template).
+               The old pb-odd-editor sends a schemaSpec as XML to merge into the stored ODD. :)
+            typeswitch ($request?body)
+                case xs:string return
+                    $request?body
+                case xs:base64Binary return
+                    util:binary-to-string($request?body)
+                default return
+                    let $odd := oapi:add-tags-decl(doc($root || "/" || $request?parameters?odd))
+                    return
+                        oapi:update($odd, $request?body, $odd) => oapi:normalize-ns()
 
-        let $updated := oapi:update($odd, $request?body, $odd) => oapi:normalize-ns()
-    
         let $stored := xmldb:store($root, $request?parameters?odd, $updated, "text/xml")
 
         let $report := oapi:recompile($request)
