@@ -48,7 +48,8 @@ describe('TEI-Publisher ODD Editor', () => {
     it('filters the list', () => {
       cy.get('oddity-editor .odd-filter', { timeout: 10000 }).type('head')
       cy.get('oddity-editor .spec-item .ident').each(($ident) => {
-        expect($ident.text()).to.contain('head')
+        // the filter ignores case, so teiHeader matches too
+        expect($ident.text().toLowerCase()).to.contain('head')
       })
     })
 
@@ -85,10 +86,9 @@ describe('TEI-Publisher ODD Editor', () => {
       cy.get('oddity-odd-editor .oddity-views').contains('button', 'Source').click()
       cy.get('oddity-odd-editor .oddity-source').should('be.visible')
       cy.get('oddity-odd-editor oddity-editor').should('not.be.visible')
-      cy.get('oddity-odd-editor .oddity-source')
-        .shadow()
-        .find('.cm-content')
-        .should('contain.text', 'schemaSpec')
+      // CodeMirror only renders the lines in view, so check for text near the top
+      cy.get('oddity-odd-editor .oddity-source .cm-content')
+        .should('contain.text', 'teiHeader')
       cy.get('oddity-odd-editor .oddity-views').contains('button', 'Form').click()
       cy.get('oddity-odd-editor oddity-editor').should('be.visible')
     })
