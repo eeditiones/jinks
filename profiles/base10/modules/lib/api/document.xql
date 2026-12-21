@@ -191,15 +191,26 @@ declare %private function dapi:generate-html($request as map(*), $outputMode as 
                         <link rel="stylesheet" type="text/css" href="transform/{replace($config?odd, "^.*?/?([^/]+)\.odd$", "$1")}.css"/>
                     )
                     return
-                        dapi:postprocess(($out[2], $out[1])[1], $styles, $addScripts, $request?parameters?base, $request?parameters?wc)
+                        dapi:postprocess(($out[2], $out[1])[1], $styles, $addScripts, $request?parameters?base, dapi:wc-param($request?parameters?wc))
                 else
                     error($errors:NOT_FOUND, "Document " || $doc || " not found")
         else
             error($errors:BAD_REQUEST, "No document specified")
 };
 
+(:~
+ : The "wc" parameter as a boolean. /api/document/{id}/html and /api/preview declare it
+ : as a boolean with default true: roaster 2 passes an xs:boolean, roaster 1 a string.
+ :)
+declare %private function dapi:wc-param($wc as item()?) as xs:boolean {
+    if ($wc instance of xs:boolean) then
+        $wc
+    else
+        not(string($wc) = ("", "false"))
+};
+
 declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scripts as element()*,
-    $base as xs:string?, $components as xs:string?) {
+    $base as xs:string?, $components as xs:boolean) {
     for $node in $nodes
     return
         typeswitch($node)
@@ -252,10 +263,7 @@ declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scr
                 return
                     element { node-name($node) } {
                         $node/@*,
-                        if ($components = 'full' and not($node//pb-page)) then
-                            <pb-page endpoint="{$base}">{$content}</pb-page>
-                        else
-                            $content
+                        $content
                     }
             case element() return
                 if ($node/@class = "footnote") then
@@ -269,7 +277,7 @@ declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scr
                 $node
 };
 
-declare %private function dapi:webcomponents($components as xs:string?) {
+declare %private function dapi:webcomponents($components as xs:boolean) {
     if ($components) then (
         <style rel="stylesheet" type="text/css">
         a[rel=footnote] {{
@@ -820,7 +828,7 @@ declare function dapi:preview($request as map(*)) {
     let $html := $pm-config:web-transform($request?body, map { "root": $request?body, "webcomponents": 7 }, $config?odd)
     let $styles := <link rel="stylesheet" type="text/css" href="transform/{replace($config?odd, "^.*?/?([^/]+)\.odd$", "$1")}.css"/>
     return
-        dapi:postprocess($html, $styles, (), $request?parameters?base, $request?parameters?wc)
+        dapi:postprocess($html, $styles, (), $request?parameters?base, dapi:wc-param($request?parameters?wc))
 };
 
 declare function dapi:convert-docx($request as map(*)) {
