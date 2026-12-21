@@ -12,6 +12,26 @@ import 'cypress-ajv-schema-validator';
 
 // -- This is a parent command --
 
+Cypress.Commands.add('login', (fixtureName = 'user') => {
+  return cy.fixture(fixtureName).then(({ user, password }) => {
+    const baseUrl = Cypress.config('baseUrl')
+    const origin = baseUrl ? new URL(baseUrl).origin : null
+    if (!origin) {
+      throw new Error(
+        'baseUrl must be configured in Cypress config. Set it in cypress.config.cjs'
+      )
+    }
+    return cy.request({
+      method: 'POST',
+      url: '/api/login',
+      form: true,
+      body: { user, password },
+      headers: { Origin: origin, Accept: 'application/json' },
+      failOnStatusCode: false
+    }).its('status').should('eq', 200)
+  })
+})
+
 Cypress.Commands.add('loginApi', (fixtureName = 'user') => {
   cy.fixture(fixtureName).then((userData) => {
     cy.request({
@@ -33,6 +53,19 @@ Cypress.Commands.add('loginApi', (fixtureName = 'user') => {
       }
     })
   })
+})
+
+Cypress.Commands.add('api', (opts) => {
+  const options = typeof opts === 'string' ? { url: opts } : { ...opts }
+  const baseUrl = Cypress.config('baseUrl')
+  const origin = baseUrl ? new URL(baseUrl).origin : null
+  if (!origin) {
+    throw new Error(
+      'baseUrl must be configured in Cypress config. Set it in cypress.config.cjs'
+    )
+  }
+  options.headers = { Origin: origin, ...(options.headers || {}) }
+  return cy.request(options)
 })
 
 
@@ -104,3 +137,39 @@ Cypress.Commands.add('logout', () => {
 // Cypress.Commands.overwrite('visit', (originalFn, url, options) => { ... })
 
 
+
+// Run an XQuery as admin through eXist's XML-RPC interface. The REST interface
+// cannot be used: the docker images disable XQuery submission via REST.
+// Yields { fault, result, values }: fault is the error message or null, result
+// the serialized <exist:result>, values the string value of each item.
+Cypress.Commands.add('existQuery', (query, { failOnFault = true } = {}) => {
+  const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const body =
+    '<?xml version="1.0"?><methodCall><methodName>query</methodName><params>' +
+    `<param><value><string>${escape(query)}</string></value></param>` +
+    '<param><value><int>1000</int></value></param>' +
+    '<param><value><int>1</int></value></param>' +
+    '<param><value><struct></struct></value></param>' +
+    '</params></methodCall>'
+  return cy.request({
+    method: 'POST',
+    url: 'http://localhost:8080/exist/xmlrpc',
+    auth: { user: 'admin', pass: '' },
+    headers: { 'content-type': 'text/xml' },
+    body
+  }).then(({ body }) => {
+    const parser = new DOMParser()
+    const response = parser.parseFromString(body, 'application/xml')
+    const fault = response.querySelector('fault')
+    if (fault) {
+      const message = fault.querySelector('member:last-child value').textContent
+      if (failOnFault) {
+        throw new Error(`XQuery failed: ${message}`)
+      }
+      return { fault: message, result: null, values: [] }
+    }
+    const result = response.querySelector('params value').textContent
+    const items = parser.parseFromString(result, 'application/xml').documentElement.children
+    return { fault: null, result, values: Array.from(items, (item) => item.textContent) }
+  })
+})

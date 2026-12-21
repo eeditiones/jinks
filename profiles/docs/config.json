@@ -4,10 +4,16 @@
     "id": "https://e-editiones.org/app/tei-publisher/tei-publisher-docs",
     "label": "Documentation + Demo",
     "description": "TEI Publisher documentation and demo",
-    "version": "10.0.0",
+    "version": "11.0.2",
     "order": 103,
     "defaults": {
-        "data-default": ""
+        "data-default": "",
+        "media": ["fo"],
+        "allowed-xpath": [
+            "//text[@type='source']",
+            "//teiHeader",
+            "//div[@type='original']"
+        ]
     },
     "data": {
         "landing": "landing/home.xml"
@@ -23,8 +29,14 @@
         "demo-data",
         "docker",
         "ci",
-        "landing-page"
+        "landing-page",
+        "upload"
     ],
+    "theme": {
+        "colors": {
+            "palette": "beige"
+        }
+    },
     "pkg": {
         "abbrev": "tei-publisher-docs"
     },
@@ -32,19 +44,51 @@
         "browse": {
             "read-only": false
         },
+        "toc": {
+            "enabled": true
+        },
         "upload": {
             "enabled": true,
             "target": "demo"
         },
         "playground": {
             "enabled": true
+        },
+        "dts": {
+            "member": [
+                {
+                    "id": "demo",
+                    "type": "collection",
+                    "title": "Demo Collection",
+                    "path": "demo"
+                },
+                {
+                    "id": "serafin",
+                    "type": "collection",
+                    "title": "Korespondencja żupnika krakowskiego Mikołaja Serafina z lat 1437-1459",
+                    "path": "letters",
+                    "dublinCore": {
+                        "title": [
+                            {
+                                "lang": "pl",
+                                "value": "Korespondencja żupnika krakowskiego Mikołaja Serafina z lat 1437-1459"
+                            }
+                        ],
+                        "creator": [
+                            "Anna Skolimowska",
+                            "Waldemar Bukowski",
+                            "Tomasz Płóciennik"
+                        ]
+                    }
+                }
+            ]
         }
     },
     "collection-config": {
         "doc": {
             "odd": "docbook.odd",
             "template": "documentation.html",
-            "media": ["web", "print", "fo", "epub", "markdown"]
+            "media": ["web", "print", "fo", "epub", "markdown", "docx"]
         },
         "demo": {
             "template": "basic.html"

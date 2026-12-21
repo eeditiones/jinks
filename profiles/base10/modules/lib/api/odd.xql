@@ -2,7 +2,6 @@ xquery version "3.1";
 
 module namespace oapi="http://teipublisher.com/api/odd";
 
-declare namespace expath="http://expath.org/ns/pkg";
 declare namespace pb="http://teipublisher.com/1.0";
 
 declare default element namespace "http://www.tei-c.org/ns/1.0";
@@ -15,11 +14,12 @@ import module namespace pmu="http://www.tei-c.org/tei-simple/xquery/util";
 import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../util.xql";
 import module namespace odd="http://www.tei-c.org/tei-simple/odd2odd";
 
+(: Ask the package repository where eXide is installed rather than searching the whole repository root :)
 declare variable $oapi:EXIDE :=
-    let $path := collection(repo:get-root())//expath:package[@name = "http://exist-db.org/apps/eXide"]
+    let $name := "http://exist-db.org/apps/eXide"
     return
-        if ($path) then
-            substring-after(util:collection-name($path), repo:get-root())
+        if ($name = repo:list()) then
+            parse-xml(util:binary-to-string(repo:get-resource($name, "repo.xml")))//repo:target/string()
         else
             ();
 
@@ -52,7 +52,8 @@ declare function oapi:recompile($request as map(*)) {
     let $oddRoot := head(($request?parameters?root, $config:odd-root))
     let $outputRoot := head(($request?parameters?output-root, $config:output-root))
     let $outputPrefix := head(($request?parameters?output-prefix, $config:output))
-    let $oddConfig := doc($oddRoot || "/configuration.xml")/*
+    (: in-memory copy for $oddConfig/*:module; see config.xqm / post-install.xql :)
+    let $oddConfig := util:expand(doc($oddRoot || "/configuration.xml"))/*
     let $odd :=
         if (exists($odd)) then
             $odd
@@ -187,11 +188,21 @@ declare function oapi:save-odd($request as map(*)) {
 return
     if ($canWrite) then
 (: let $orig := doc($root || "/" || $request?parameters?odd) :)
-        let $odd := oapi:add-tags-decl(doc($root || "/" || $request?parameters?odd))
-        let $oddPath := analyze-string($request?parameters?odd, '\.odd')//fn:non-match/string()
+        let $updated :=
+            (: The ODD editor of @teipublisher/odd-editor sends the whole ODD as text/plain,
+               stored exactly as sent: eXist's parsing of an application/xml body changes
+               namespace prefixes after elements resetting the default namespace (pb:template).
+               The old pb-odd-editor sends a schemaSpec as XML to merge into the stored ODD. :)
+            typeswitch ($request?body)
+                case xs:string return
+                    $request?body
+                case xs:base64Binary return
+                    util:binary-to-string($request?body)
+                default return
+                    let $odd := oapi:add-tags-decl(doc($root || "/" || $request?parameters?odd))
+                    return
+                        oapi:update($odd, $request?body, $odd) => oapi:normalize-ns()
 
-        let $updated := oapi:update($odd, $request?body, $odd) => oapi:normalize-ns()
-    
         let $stored := xmldb:store($root, $request?parameters?odd, $updated, "text/xml")
 
         let $report := oapi:recompile($request)

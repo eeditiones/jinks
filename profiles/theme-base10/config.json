@@ -5,7 +5,7 @@
     "label": "Default Jinks theme",
     "description": "Defines the default theme for TEI Publisher 10",
     "order": 1,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "depends": [
         "base10"
     ],
@@ -16,6 +16,7 @@
         "colors": {
             "palette": "neutral",
             "palettes": {
+                "dark": "palette-dark.css",
                 "blue": "palette-blue.css",
                 "green": "palette-green.css",
                 "beige": "palette-beige.css",
@@ -64,7 +65,8 @@
                 "weight": "600"
             },
             "footnote": {
-                "size": "0.9em"
+                "size": "0.9em",
+                "padding": "0 0 0 .25em"
             },
             "breadcrumbs": {
                 "size": "0.9rem"
@@ -87,11 +89,13 @@
             "max-width": "84rem",
             "search": "before-top",
             "before": {
+                "collapsible": true,
                 "hidden": false,
                 "toggle": true,
                 "width": "min(30vw, 356px)"
             },
             "after": {
+                "collapsible": true,
                 "hidden": false,
                 "toggle": true,
                 "width": "min(30vw, 356px)"

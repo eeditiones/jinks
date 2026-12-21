@@ -52,10 +52,12 @@
                 <exclude name="*.tmpl" />
                 <exclude name="*.properties" />
                 <exclude name="build.xml"/>
+                <exclude name="build.cjs"/>
                 <exclude name="README.md"/>
                 <exclude name="node_modules/**"/>
                 <exclude name="package*.json"/>
                 <exclude name=".existdb.json"/>
+                <exclude name=".gitignore"/>
                 <exclude name="gulpfile.js"/>
                 <exclude name=".devcontainer"/>
                 <exclude name="test/cypress/screenshots/**" />
@@ -118,6 +120,8 @@
                 <include name="*.map" />
             </fileset>
         </copy>
+        <copy file="${basedir}/node_modules/@teipublisher/odd-editor/dist/tei-publisher.js"
+            tofile="${app.build.dir}/resources/lib/odd-editor.js"/>
         <copy todir="${app.build.dir}/resources/i18n/common">
             <fileset dir="${basedir}/node_modules/@teipublisher/pb-components/i18n/common" />
         </copy>

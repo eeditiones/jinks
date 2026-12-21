@@ -2,13 +2,13 @@
     "$schema": "../../schema/jinks.json",
     "type": "base",
     "id": "https://e-editiones.org/app/tei-publisher/base",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "label": "TEI Publisher Base",
     "description": "Base profile for a TEI Publisher 10 application. Provides the core API and basic page layout without styling.",
     "order": 0,
     "pkg": {
         "abbrev": "tei-publisher-base",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "website": "http://tei-publisher.org",
         "author": "Wolfgang Meier et al.",
         "user": {
@@ -20,11 +20,13 @@
         "dependencies": [
             {
                 "package": "http://e-editiones.org/roaster",
-                "semver": "1"
+                "semver-min": "1",
+                "semver-max": "2"
             },
             {
                 "package": "http://existsolutions.com/apps/tei-publisher-lib",
-                "semver": "6"
+                "semver-min": "6.1",
+                "semver-max": "6"
             },
             {
                 "package": "http://tei-publisher.com/library/jinks-templates",
@@ -45,21 +47,23 @@
         }
     },
     "script": {
-        "webcomponents": "3.0.5",
+        "webcomponents": "3.6.8",
         "extra-components": [],
         "cdn": "https://cdn.jsdelivr.net/npm/@teipublisher/pb-components",
+        "odd-editor": "0.2.0",
         "custom": []
     },
     "styles": [
-        "https://cdn.jsdelivr.net/npm/theme-toggles@4.10.1/css/classic.min.css"
+        "resources/css/theme-toggles/classic.min.css"
     ],
     "defaults": {
         "data": "data",
         "data-default": "",
         "data-exclude": [
-            "doc($config:data-root || '/taxonomy.xml')//tei:text",
+            "(let $taxonomy := $config:data-root || '/taxonomy.xml' return if (doc-available($taxonomy)) then doc($taxonomy)//tei:text else ())",
             "collection($config:register-root)//tei:text"
         ],
+        "allowed-xpath": [],
         "register-root": "registers",
         "browse": "browse.html",
         "view": "div",
@@ -74,6 +78,8 @@
             "depth": 10,
             "fill": 5
         },
+        "language": "en",
+        "language-label": "label",
         "languages": [
             "bg",
             "cs",
@@ -178,6 +184,13 @@
     "skip": [
         "^doc/.*$"
     ],
+    "editable": [
+        "^collection\\.xconf$",
+        "^index\\.xql$",
+        "^modules/navigation[^/]*\\.xql$",
+        "^modules/query[^/]*\\.xql$",
+        "^modules/facets-config\\.xql$"
+    ],
     "menu": {
         "items": [
             {
@@ -188,7 +201,7 @@
         "delete": true,
         "login": true,
         "search": true,
-        "dark-mode": true,
+        "dark-mode": false,
 		"language": true,
 		"download": true
     },

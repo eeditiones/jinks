@@ -1,24 +1,36 @@
 ARG EXIST_VERSION=release
 ARG BUILD=local
-ARG PUBLISHER_VERSION=9.1.0
+ARG PUBLISHER_VERSION=10.0.0
 
-FROM ghcr.io/eeditiones/builder:latest AS builder
-
-ARG ROUTER_VERSION=1.11.0
-ARG CRYPTO_VERSION=6.0.1
-ARG JWT_VERSION=2.0.1
+# Latest published releases, not a git clone. `ant` on master packages
+# jinks-templates as 1.0.0 (the real version is applied only by semantic-release)
+# and tei-publisher-lib at the version committed on the default branch, which
+# lags the GitHub release.
+FROM ghcr.io/eeditiones/builder:latest AS libs
 
 WORKDIR /tmp
 
-# Build jinks-template
-RUN git clone https://github.com/eeditiones/jinks-templates.git \
-    && cd jinks-templates \
-    && ant
+# Stable asset name. ADD rechecks the URL and keeps this layer when the xar is unchanged.
+ADD https://github.com/eeditiones/jinks-templates/releases/latest/download/jinks-templates.xar /tmp/004.xar
 
-# Build tei-publisher-lib
-RUN git clone https://github.com/eeditiones/tei-publisher-lib.git \
-    && cd tei-publisher-lib \
-    && ant 
+# The asset name includes the version (tei-publisher-lib-6.1.2.xar). The atom
+# feed changes when a release is published, which reruns the download below.
+ADD https://github.com/eeditiones/tei-publisher-lib/releases.atom /tmp/tei-publisher-lib.atom
+RUN set -eu; \
+    url=$(curl -fsSL https://api.github.com/repos/eeditiones/tei-publisher-lib/releases/latest \
+        | grep -o 'https://github.com/eeditiones/tei-publisher-lib/releases/download/[^"]*\.xar' \
+        | head -1); \
+    test -n "$url"; \
+    curl -fsSL -L -o /tmp/005.xar "$url"; \
+    rm /tmp/tei-publisher-lib.atom
+
+FROM ghcr.io/eeditiones/builder:latest AS builder
+
+ARG ROUTER_VERSION=2.1.4
+ARG CRYPTO_VERSION=6.0.1
+ARG JWT_VERSION=2.0.2
+
+WORKDIR /tmp
 
 # Build Jinks
 # TODO(DP): needs to be xar local
@@ -27,8 +39,32 @@ RUN  cd jinks \
     && ant
 
 ADD https://exist-db.org/exist/apps/public-repo/public/expath-crypto-module-${CRYPTO_VERSION}.xar 001.xar
-ADD http://exist-db.org/exist/apps/public-repo/public/roaster-${ROUTER_VERSION}.xar 002.xar
-ADD http://exist-db.org/exist/apps/public-repo/public/jwt-${JWT_VERSION}.xar 003.xar
+ADD https://exist-db.org/exist/apps/public-repo/public/roaster-${ROUTER_VERSION}.xar 002.xar
+ADD https://exist-db.org/exist/apps/public-repo/public/jwt-${JWT_VERSION}.xar 003.xar
+
+# Hardened eXist configuration, using the same stylesheets as ghcr.io/jinntec/base:
+# REST directory listing hidden, XQuery and XUpdate submission disabled,
+# RESTXQ off, no guest fallback for XML-RPC.
+FROM duncdrum/existdb:${EXIST_VERSION} AS exist_conf
+
+FROM debian:13-slim AS conf
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends xsltproc \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /tmp
+COPY --from=exist_conf /exist/etc/conf.xml conf.xml
+COPY --from=exist_conf /exist/etc/webapp/WEB-INF/web.xml web.xml
+ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/conf-transform.xsl conf-transform.xsl
+ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/web-transform.xsl web-transform.xsl
+RUN set -eu; \
+    xsltproc conf-transform.xsl conf.xml > conf_prod.xml; \
+    xsltproc web-transform.xsl web.xml > web_prod.xml; \
+    for p in xquery-submission xupdate-submission; do \
+        grep -A1 "<param-name>$p</param-name>" web_prod.xml | grep -q '>disabled<' \
+            || { echo "$p is not disabled" >&2; exit 1; }; \
+    done; \
+    grep -A1 '<param-name>hidden</param-name>' web_prod.xml | grep -q '>true<' \
+        || { echo "hidden is not true" >&2; exit 1; }
 
 FROM duncdrum/existdb:${EXIST_VERSION} AS build_local
 
@@ -36,14 +72,16 @@ ARG USR=root
 USER ${USR}
 
 ONBUILD COPY --from=builder /tmp/*.xar /exist/autodeploy/
-ONBUILD COPY --from=builder /tmp/jinks-templates/build/*.xar /exist/autodeploy/004.xar
-ONBUILD COPY --from=builder /tmp/tei-publisher-lib/build/*.xar /exist/autodeploy/005.xar
+ONBUILD COPY --from=libs /tmp/004.xar /exist/autodeploy/004.xar
+ONBUILD COPY --from=libs /tmp/005.xar /exist/autodeploy/005.xar
 ONBUILD COPY --from=builder /tmp/jinks/build/*.xar /exist/autodeploy/006.xar
+ONBUILD COPY --from=conf /tmp/conf_prod.xml /exist/etc/conf.xml
+ONBUILD COPY --from=conf /tmp/web_prod.xml /exist/etc/webapp/WEB-INF/web.xml
 
 # TODO(DP): Tagging scheme add EXIST_VERSION to the tag
-FROM  ghcr.io/jinntec/base:main AS build_prod
+FROM  ghcr.io/jinntec/base:release AS build_prod
 
-# NOTE the start URL http://localhost:8080/exist/apps/tei-publisher/index.html 
+# NOTE the start URL http://localhost:8080/exist/apps/tei-publisher/index.html
 ARG PUBLISHER_VERSION
 
 ARG USR=nonroot

@@ -51,12 +51,21 @@ declare function idx:get-metadata($root as element(), $field as xs:string) {
                 substring($header//tei:correspDesc/tei:correspAction/tei:date/@when, 1, 4)
             case "title" return
                 string-join((
-                    $header//tei:msDesc/tei:head, $header//tei:titleStmt/tei:title[@type = 'main'],
-                    $header//tei:titleStmt/tei:title,
+                    head((
+                        $header//tei:msDesc/tei:head, 
+                        $header//tei:titleStmt/tei:title[@type = 'main'],
+                        $header//tei:titleStmt/tei:title
+                    )),
                     $root/dbk:info/dbk:title,
                     root($root)//article-meta/title-group/article-title,
                     root($root)//article-meta/title-group/subtitle
-                ), " - ")
+                ), " – ")
+            case "author" return
+                string-join((
+                    $header//tei:titleStmt/tei:author,
+                    $root/dbk:info/dbk:author,
+                    $root//article-meta/contrib-group/contrib/name
+                ), ' – ')
             case "language" return
                 head((
                     $header//tei:langUsage/tei:language/@ident,
@@ -103,16 +112,22 @@ declare function idx:resolve-place($key) {
     $idx:registers/id($key)/tei:placeName
 };
 
+declare function idx:taxonomy() as document-node()? {
+    let $path := $idx:app-root || "/data/taxonomy.xml"
+    return
+        if (doc-available($path)) then doc($path) else ()
+};
+
 declare function idx:get-genre($header as element()?) {
     for $target in $header//tei:textClass/tei:catRef[@scheme="#genre"]/@target
-    let $category := id(substring($target, 2), doc($idx:app-root || "/data/taxonomy.xml"))
+    let $category := idx:taxonomy() ! id(substring($target, 2), .)
     return
         $category/ancestor-or-self::tei:category[parent::tei:category]/tei:catDesc
 };
 
 declare function idx:get-classification($header as element()?, $scheme as xs:string) {
     for $target in $header//tei:textClass/tei:catRef[@scheme="#" || $scheme]/@target
-    let $category := id(substring($target, 2), doc($idx:app-root || "/data/taxonomy.xml"))
+    let $category := idx:taxonomy() ! id(substring($target, 2), .)
     return
         $category/ancestor-or-self::tei:category[parent::tei:category]/tei:catDesc
 };

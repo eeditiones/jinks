@@ -36,7 +36,7 @@
     </teiHeader>
     <text>
         <body>
-            <schemaSpec start="TEI teiCorpus" source="teipublisher.odd">
+            <schemaSpec ident="landing" start="TEI teiCorpus" source="teipublisher.odd">
                 <elementSpec ident="head" mode="change">
                     <model predicate="parent::figure" behaviour="block" cssClass="figure-head"/>
                     <model predicate="parent::table" behaviour="block" cssClass="table-head"/>
@@ -106,10 +106,11 @@
                     <model predicate="@type='section'" behaviour="pass-through">
             <param name="header" value="* except div"/>
             <param name="label" value="@n"/>
+            <param name="label-class" value="if (@n) then 'label' else 'label-hide'"/>
             <param name="content" value="div"/>
             <param name="rend" value="@rend"/>
             <pb:template xml:space="preserve"><div xmlns="" class="center-l">
-    <span class="label">[[label]]</span>
+    <span class="[[label-class]]">[[label]]</span>
     <div class="row [[rend]]">
       <header>
         [[header]]
@@ -231,31 +232,31 @@
                 </elementSpec>
                 <elementSpec ident="item" mode="change">
                     <model predicate="parent::list/@type='links'" behaviour="listItem"/>
-                    <model predicate="ancestor::div[@type='highlights'][@ana='demo'] and @corresp and not(index-of(repo:list(), @corresp))" behaviour="omit">
-                        <desc>For the demo highlights, first check if an application with URI given in @context is actually installed</desc>
+                    <model predicate="ancestor::div[@type='highlights'] and @ana='demo' and @corresp and not(index-of(repo:list(), @corresp))" behaviour="omit">
+                        <desc>For demo highlights marked @ana='demo', omit the card when the application URI in @corresp is not installed</desc>
                     </model>
                     <model predicate="ancestor::div[@type='highlights'] and @corresp" behaviour="pass-through">
-                        <desc>For highlights with corresp, make entire tile a link</desc>
+                        <desc>For highlights with corresp, make entire tile a link without nesting anchors (nested a breaks the CSS grid)</desc>
                         <param name="pos" value="count(preceding-sibling::item) + 1"/>
                         <param name="label" value="@n"/>
                         <param name="label-class" value="if (@n) then 'label' else 'no-label'"/>
-                        <param name="corresp" value="@corresp"/>
-                        <param name="content" value="note"/>
+                        <param name="href" value="(list[@type='links']//ref/@target, desc/ref/@target)[1]"/>
+                        <param name="link-target" value="if ((list[@type='links']//ref, desc/ref)[1]/@rend = 'new') then '_blank' else '_self'"/>
+                        <param name="content" value="note/node()"/>
                         <param name="image" value="ptr[@type='image']/@target"/>
-                        <param name="title" value="desc"/>
+                        <param name="title" value="normalize-space(desc)"/>
                         <param name="links" value="list[@type='links']"/>
-                        <pb:template xml:space="preserve"><a href="[[corresp]]"><article xmlns="" class="highlight-card area-[[pos]]" style="background-image: var(--lg), url('[[image]]');">
-                    
-                <span class="label label-dark [[label-class]]">[[label]]</span>
-                <div class="desc">
-                <details>
-                    <summary>[[title]]</summary>
-                    <p>[[content]]</p> 
-                    [[links]]
-                    </details>
-                </div>
-                
-            </article></a></pb:template>
+                        <pb:template xml:space="preserve"><article xmlns="" class="highlight-card area-[[pos]]" style="background-image: var(--lg), url('[[image]]');">
+    <a class="highlight-stretched-link" href="[[href]]" target="[[link-target]]"><span class="visually-hidden">[[title]]</span></a>
+    <span class="label label-dark [[label-class]]">[[label]]</span>
+    <div class="desc">
+        <h3>[[title]]</h3>
+        <p>
+            [[content]]
+        </p>
+        [[links]]
+    </div>
+</article></pb:template>
                     </model>
                     <model predicate="ancestor::div[@type='highlights']" behaviour="pass-through">
             <desc>Output a highlight card linking to an installed application</desc>
@@ -304,7 +305,7 @@
             <elementSpec ident="list" mode="change">
                     <model predicate="@type='links'" behaviour="list" cssClass="buttons"/>
                     <model behaviour="list" useSourceRendition="true">
-            <param name="content" value="item"/>
+            <param name="content" value="child::node()"/>
         </model>
                 </elementSpec>
             <elementSpec ident="figure" mode="change">

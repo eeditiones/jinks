@@ -5,6 +5,7 @@
     "license": "GPL-3.0",
     "dependencies": {
         "@teipublisher/pb-components": "^[[ $script?webcomponents ]]",
+        "@teipublisher/odd-editor": "[[ if (matches($script?odd-editor, '^\d')) then '^' || $script?odd-editor else 'latest' ]]",
         "@jinntec/fore": "^2.8.0",
         "@picocss/pico": "^2.1.1"
     },
@@ -18,6 +19,10 @@
         "glob": "^13.0.0"
     },
     "scripts": {
+        "build": "node build.cjs",
+        "build:local": "node build.cjs --local",
+        "build:release": "node build.cjs --release",
+        "build:release:local": "node build.cjs --local --release",
         "test": "cypress run",
         "test:open": "cypress open"
     }

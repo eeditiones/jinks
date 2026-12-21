@@ -1,0 +1,25 @@
+{
+  "label": "JATS Publisher",
+  "id": "https://e-editiones.org/apps/tp-jats",
+  "extends": [
+    "base10",
+    "theme-base10",
+    "demo-data",
+    "jats",
+    "modern-theme",
+    "jats-publisher",
+    "annotate",
+    "jinntap",
+    "upload",
+    "ci",
+    "forms",
+    "docker"
+  ],
+  "pkg": {
+    "abbrev": "tp-jats"
+  },
+  "description": "Display, annotate and edit JATS XML",
+  "defaults": {
+    "site-root": "/exist/apps/tei-publisher"
+}
+}

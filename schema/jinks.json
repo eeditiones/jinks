@@ -39,6 +39,16 @@
             "description": "Version of this profile. Use to keep track of different upstream profile versions.",
             "default": "1.0.0"
         },
+        "changes": {
+            "type": "object",
+            "description": "Changelog mapping version numbers to descriptions of what changed.",
+            "patternProperties": {
+                "^\\d+\\.\\d+\\.\\d+$": {
+                    "type": "string",
+                    "description": "Description of changes in this version"
+                }
+            }
+        },
         "extends": {
             "type": "array",
             "items": {
@@ -71,6 +81,13 @@
                 "type": "string"
             },
             "description": "List of regular expressions matching relative target paths to files, which should not be copied into the target application."
+        },
+        "editable": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "List of regular expressions matching relative target paths to generated files the project may edit directly. Guidance for agents and tools, which otherwise refuse to change generated files; the generator itself ignores it. Like any changed generated file, an edited one is reported as a conflict on the next update, which keeps the local version unless resolved."
         },
         "skipSource": {
             "type": "array",
@@ -145,6 +162,20 @@
                     "type": "string",
                     "enum": ["div", "page", "single"]
                 },
+                "data-static": {
+                    "type": "string",
+                    "description": "Subdirectory name where pre-rendered pb-view content is stored and served from (e.g. \"cached\"). Used by the controller for static file serving and as the @static attribute value when view-static is enabled. Omit or leave empty if the app does not use a static cache.",
+                    "examples": [
+                        "cached",
+                        "prerendered",
+                        "static"
+                    ]
+                },
+                "view-static": {
+                    "type": "boolean",
+                    "description": "When true, enable pb-view/pb-load static mode for all pages (loads from defaults.data-static). Prefer setting view-static per collection in collection-config (or in a page template's frontmatter) so only selected collections use the cache.",
+                    "default": false
+                },
                 "media": {
                     "type": "array",
                     "items": {
@@ -171,6 +202,11 @@
                     "type": "string",
                     "description": "Default language pre-selected for the app"
                 },
+                "language-label": {
+                    "type": "string",
+                    "description": "The label to use for the language selector. If 'text', display the verbose language name. Otherwise, if the language code is mapped to an object in `languages.json`, look up the label in the property specified by this value. In all remaining cases, use just the language code.",
+                    "default": "label"
+                },
                 "languages": {
                     "type": "array",
                     "items": {
@@ -193,6 +229,13 @@
                     },
                     "description": "List of XPath expressions to exclude from the data default collection"
                 },
+                "allowed-xpath": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "XPath expressions a client may pass in the `xpath` parameter of the `/api/parts` endpoint (e.g. via the `xpath` attribute of `pb-view` or the `xpath` property of a static pagination part). Must match exactly, apart from leading/trailing whitespace. Any other expression is rejected, except `/id('...')`, which is always allowed."
+                },
                 "register-root": {
                     "type": "string",
                     "description": "Absolute or relative path to the collection used for register data. Default is `data/registers`."
@@ -210,24 +253,6 @@
                 },
                 "address-by-id": {
                     "type": "boolean"
-                },
-                "sort": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "field": {
-                                "type": "string"
-                            },
-                            "label": {
-                                "type": "string"
-                            },
-                            "default": {
-                                "type": "boolean"
-                            }
-                        }
-                    },
-                    "description": "The fields to sort by default when displaying list of documents"
                 }
             }
         },
@@ -245,6 +270,11 @@
                         },
                         "view": {
                             "type": "string"
+                        },
+                        "view-static": {
+                            "type": "boolean",
+                            "description": "When true, enable pb-view/pb-load static mode for documents in this collection (loads from defaults.data-static).",
+                            "default": false
                         }
                     },
                     "additionalProperties": true
@@ -347,7 +377,7 @@
                 "toolbar-toggles": {
                     "type": "object",
                     "description": "Properties for the toolbar toggles",
-                    "properties": { 
+                    "properties": {
                         "enabled": {
                             "type": "boolean",
                             "description": "If true, the toolbar toggles will be displayed"
@@ -370,7 +400,16 @@
                         },
                         "enabled": {
                             "type": "boolean",
-                            "description": "If true, the table of contents will be displayed"
+                            "description": "If true, the XQuery-based table of contents will be displayed"
+                        }
+                    }
+                },
+                "toc-odd": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean",
+                            "description": "If true, the ODD-based table of contents will be displayed"
                         }
                     }
                 },
@@ -492,6 +531,10 @@
                             "type": "string",
                             "description": "XPath expression to select the milestone elements pointing to images"
                         },
+                        "page_label": {
+                            "type": "string",
+                            "description": "XPath expression to generate the label for the pages in the IIIF viewer"
+                        },
                         "replace_facs": {
                             "type": "object",
                             "description": "Regular expression applied to the facs attribute of the milestone elements to extract the image identifier",
@@ -517,6 +560,42 @@
                         "in-correspondence": {
                             "type": "boolean",
                             "description": "If true, shows additional navigation for letter exchange between two specific correspondents"
+                        }
+                    }
+                },
+                "sitemap": {
+                    "type": "object",
+                    "description": "Sitemap generation and SEO settings",
+                    "properties": {
+                        "base-uri": {
+                            "type": "string",
+                            "description": "Public base URI of the application. Used for canonical links, sitemap loc entries, and the Sitemap directive in robots.txt. If omitted, derived from each request.",
+                            "examples": [
+                                "https://edition.example.org",
+                                "http://localhost"
+                            ]
+                        },
+                        "custom": {
+                            "type": "array",
+                            "description": "Additional relative URL paths to include in the sitemap beyond those discovered by crawling documents",
+                            "items": {
+                                "type": "string"
+                            },
+                            "examples": [
+                                ["index.html"],
+                                ["index.html", "browse.html"]
+                            ]
+                        },
+                        "collections": {
+                            "type": "object",
+                            "description": "Restrict the sitemap to the listed collections (paths relative to the data root). The value controls what is listed: 'pages' adds every page of each document, 'document' adds only the document itself and disallows its paginated URLs in robots.txt. Collections not listed are excluded. If omitted, all documents are included with all pages.",
+                            "additionalProperties": {
+                                "type": "string",
+                                "enum": ["pages", "document"]
+                            },
+                            "examples": [
+                                {"doc": "pages", "demo": "document"}
+                            ]
                         }
                     }
                 },
@@ -551,12 +630,26 @@
                         "cdn": {
                             "type": "string",
                             "description": "The CDN URL for Jinntap",
-                            "examples": [ "http://localhost:5174/" ]
+                            "examples": [ "http://localhost:5174" ]
                         },
-                        "schema": {
-                            "type": "string",
-                            "description": "The schema to use for the editor",
-                            "examples": [ "resources/schema/schema.json" ]
+                        "toolbar-button": {
+                            "type": "boolean",
+                            "description": "If true, a toolbar button will be displayed to open the editor"
+                        },
+                        "formats": {
+                            "type": "object",
+                            "description": "The formats to use for the editor",
+                            "patternProperties": {
+                                "^[^\\s]+$": {
+                                    "type": "object",
+                                    "properties": {
+                                        "schema": {
+                                            "type": "string",
+                                            "description": "The schema to use for the editor (CSS is referenced via the schema's css property)"
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 },
@@ -615,12 +708,65 @@
                             }
                         }
                     }
+                },
+                "annotate": {
+                    "type": "object",
+                    "properties": {
+                        "toolbar-button": {
+                            "type": "boolean",
+                            "description": "If true, a toolbar button will be displayed to open the annotate editor"
+                        },
+                        "configs": {
+                            "description": "Configures the XQuery modules used to map annotations to XML elements",
+                            "type": "object",
+                            "patternProperties": {
+                                "^[^\\s]+$": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string",
+                                            "description": "The attribute to use as reference key for entities"
+                                        },
+                                        "id": {
+                                            "type": "string",
+                                            "description": "The namespace URI of the XQuery module"
+                                        },
+                                        "path": {
+                                            "type": "string",
+                                            "description": "The path to the XQuery module, relative to `modules/annotations`"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "docx": {
+                    "type": "object",
+                    "description": "Configuration for DOCX templates",
+                    "properties": {
+                        "template": {
+                            "type": "string",
+                            "description": "Relative path to a Word file which will be used as a template for creating DOCX output",
+                            "examples": [ "templates/docx/documentation.docx" ]
+                        }
+                    }
                 }
             }
         },
-        "theme": { 
+        "theme": {
             "type": "object",
             "properties": {
+                "components": {
+                    "type": "object",
+                    "description": "Configures theme settings for webcomponents",
+                    "properties": {
+                        "styles": {
+                            "type": "string",
+                            "description": "Location of the CSS file to import. Path should be relative to the application root."
+                        }
+                    }
+                },
                 "body": {
                     "type": "object",
                     "description": "Configures the look of the body element",
@@ -847,6 +993,13 @@
                                     "examples": [
                                         "0.9rem"
                                     ]
+                                },
+                                "padding": {
+                                    "type": "string",
+                                    "description": "Footnote anchor padding",
+                                    "examples": [
+                                        "0 0 0 .25em"
+                                    ]
                                 }
                             }
                         },
@@ -1009,6 +1162,11 @@
                         "before": {
                             "type": "object",
                             "properties": {
+                                "collapsible": {
+                                    "type": "boolean",
+                                    "description": "If true, the before sidebar can be collapsed and expanded",
+                                    "default": true
+                                },
                                 "toggle": {
                                     "type": "boolean",
                                     "description": "If true, add a toggle button to the before sidebar to collapse and expand"
@@ -1029,6 +1187,11 @@
                         "after": {
                             "type": "object",
                             "properties": {
+                                "collapsible": {
+                                    "type": "boolean",
+                                    "description": "If true, the after sidebar can be collapsed and expanded",
+                                    "default": true
+                                },
                                 "toggle": {
                                     "type": "boolean",
                                     "description": "If true, add a toggle button to the after sidebar to collapse and expand"
@@ -1043,6 +1206,15 @@
                                     "examples": [
                                         "min(30vw, 356px)"
                                     ]
+                                },
+                                "mode": {
+                                    "type": "string",
+                                    "description": "Mode of the after sidebar",
+                                    "examples": [
+                                        "tabs",
+                                        "stacked"
+                                    ],
+                                    "default": "stacked"
                                 }
                             }
                         },
@@ -1202,6 +1374,10 @@
                             "type": "boolean",
                             "description": "Enable XST support"
                         },
+                        "cli": {
+                            "type": "boolean",
+                            "description": "Enable Jinks CLI support"
+                        },
                         "ner": {
                             "type": "boolean",
                             "description": "Enable NER (Named Entity Recognition) support"
@@ -1248,6 +1424,25 @@
                 "crypto",
                 "roaster"
             ]
+        },
+        "test": {
+            "type": "object",
+            "description": "Test configuration for generated applications",
+            "properties": {
+                "cypress": {
+                    "type": "object",
+                    "description": "Cypress-specific test settings",
+                    "properties": {
+                        "env": {
+                            "type": "object",
+                            "description": "Environment variables passed to Cypress (Cypress.env)",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
         },
         "ci": {
             "type": "object",
@@ -1353,6 +1548,15 @@
                     "description": "Version of the fore library to use",
                     "examples": [
                         "2.4.1"
+                    ]
+                },
+                "odd-editor": {
+                    "type": "string",
+                    "description": "How to load the ODD editor (@teipublisher/odd-editor): a version number loads it from the jsDelivr CDN; 'local' uses the copy shipped with the application in resources/lib/odd-editor.js; the address of a development server (http://...) loads a development build, for testing changes to it. Empty loads the latest version from the CDN",
+                    "examples": [
+                        "0.2.0",
+                        "local",
+                        "http://localhost:8020"
                     ]
                 }
             }

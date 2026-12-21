@@ -4,9 +4,10 @@
     "id": "https://e-editiones.org/app/tei-publisher/serafin",
     "label": "Serafin Correspondence",
     "description": "A blueprint for the correspondence of Mikołaj Serafin",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "depends": [
         "base10",
+        "modern-theme",
         "registers",
         "edition-navigation",
         "timeline",
@@ -22,11 +23,23 @@
         "template": "serafin.html",
         "browse": "browse-custom.html",
         "odd": "serafin.odd",
-        "media": ["web", "print", "fo", "epub"]
+        "media": ["web", "print", "epub", "docx"],
+        "allowed-xpath": [
+            "//text[@type = 'source']",
+            "//text[@type = 'translation']"
+        ]
     },
     "i18n": [
         "serafin"
     ],
+    "test": {
+        "cypress": {
+            "env": {
+                "REGISTER_TEST_DOCUMENT": "letters/serafin01.xml",
+                "TIMELINE_TEST_COLLECTION": "letters"
+            }
+        }
+    },
     "features": {
         "toc": {
             "enabled": false
@@ -37,7 +50,7 @@
                 "options": [
                     {
                         "value": "date",
-                        "key": "browse.date",
+                        "key": "serafin.browse.date",
                         "label": "Date"
                     }
                 ]
@@ -62,23 +75,36 @@
     },
     "theme": {
         "logo": {
-            "width": "48px",
+            "width": "44px",
+            "height": "44px",
             "image": "../images/base_icon_transparent_background.svg"
         },
         "splash": {
             "image": "../images/animation_serafin.gif"
         },
+        "fonts": {
+            "heading": {
+                "family": "'Belleza', sans-serif",
+                "weight": "400"
+            }
+        },
+        "breadcrumbs": {
+            "max": "none"
+        },
+        "texture": {
+            "background-image": "../images/parchment.png"
+        },
         "layout": {
             "search": "before",
-            "before-width": "min(30vw, 420px)"
-        },
-        "colors": {
-            "palettes": {
-                "dark": "palette-dark.css"
-            },
-            "palette": "dark"
+            "before-width": "min(30vw, 420px)",
+            "after": {
+                "mode": "tabs"
+            }
         }
     },
+    "styles": [
+        "resources/css/serafin.css"
+    ],
     "static": {
         "templating": {
             "use": [

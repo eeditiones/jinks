@@ -7,6 +7,7 @@ declare namespace expath="http://expath.org/ns/pkg";
 import module namespace config="https://tei-publisher.com/generator/xquery/config" at "config.xql";
 import module namespace generator="http://tei-publisher.com/library/generator" at "generator.xql";
 import module namespace path="http://tei-publisher.com/jinks/path" at "paths.xql";
+import module namespace coll="http://tei-publisher.com/jinks/collections" at "collections.xql";
 import module namespace roaster="http://e-editiones.org/roaster";
 import module namespace auth="http://e-editiones.org/roaster/auth";
 import module namespace errors = "http://e-editiones.org/roaster/errors";
@@ -39,9 +40,10 @@ declare function api:generator($request as map(*)) {
     let $config := if ($request?body instance of array(*)) then $request?body?1 else $request?body
     let $overwrite := $request?parameters?overwrite
     let $dryRun := $request?parameters?dry
+    let $confirm := $request?parameters?confirm
     let $lastModified := api:resolve-conflicts($config?config?id, $config?resolve?*)
     return
-        generator:process(map { "overwrite": $overwrite, "dry": $dryRun, "last-modified": $lastModified }, $config?config)
+        generator:process(map { "overwrite": $overwrite, "dry": $dryRun, "confirm": $confirm, "last-modified": $lastModified }, $config?config)
 };
 
 declare function api:expand-template($request as map(*)) {
@@ -72,46 +74,106 @@ declare function api:expand-template($request as map(*)) {
         }
 };
 
+(:~
+ : @param $reason  "invalid-json" (parse error / non-object) or "dependency-error" (extends / merged profiles failed)
+ : @param $isProfile  true() when the entry is a bundled profile under /profiles, false() for an installed repo app
+ :)
+declare %private function api:configuration-invalid(
+    $collection as xs:string,
+    $configPath as xs:string,
+    $message as xs:string,
+    $reason as xs:string,
+    $isProfile as xs:boolean
+) as map(*) {
+    map {
+        "type": "invalid-config",
+        "invalidReason": $reason,
+        "profile": $collection,
+        "title":
+            if ($reason = "invalid-json") then
+                if ($isProfile) then
+                    "Invalid profile JSON"
+                else
+                    "Invalid config.json"
+            else
+                if ($isProfile) then
+                    "Profile dependency error"
+                else
+                    "Error in extended profile",
+        "description":
+            if ($reason = "invalid-json") then
+                if ($isProfile) then
+                    "This profile's config.json is not valid JSON."
+                else
+                    "This application's config.json is not valid JSON."
+            else
+                if ($isProfile) then
+                    "config.json is valid JSON, but loading or merging an extended profile failed."
+                else
+                    "config.json is valid JSON, but loading or merging extended profiles failed.",
+        "error": map { "path": $configPath, "message": $message },
+        "config": map {}
+    }
+};
+
 declare function api:configurations($request as map(*)) {
     let $installed :=
         for $collection in xmldb:get-child-collections(repo:get-root())
         let $configPath := repo:get-root() || "/" || $collection || "/config.json"
         return
             if (util:binary-doc-available($configPath)) then
-                let $config := json-doc($configPath)
+                let $config := generator:load-json-safe($configPath)
                 return
-                    if (map:contains($config, "type")) then
+                    if ($config?_jsonError) then
+                        api:configuration-invalid($collection, $configPath, $config?_message, "invalid-json", false())
+                    else if (map:contains($config, "type")) then
                         map {
                             "type": "profile",
                             "profile": $collection,
+                            "external": true(),
                             "title": head(($config?label, $config?pkg?title)),
                             "description": $config?description,
                             "config": $config
                         }
                     else
-                        let $extConfig := generator:extends($config)
-                        return
-                            map {
-                                "type": "installed",
-                                "profile": $config?profiles?*[last()],
-                                "title": head(($config?label, $config?pkg?title)),
-                                "description": $config?description,
-                                "config": $config,
-                                "actions": $extConfig?actions
-                            }
+                        try {
+                            let $extConfig := generator:extends($config)
+                            return
+                                map {
+                                    "type": "installed",
+                                    "profile": $config?profiles?*[last()],
+                                    "title": head(($config?label, $config?pkg?title)),
+                                    "description": $config?description,
+                                    "config": $config,
+                                    "actions": $extConfig?actions
+                                }
+                        } catch * {
+                            api:configuration-invalid($collection, $configPath, string($err:description), "dependency-error", false())
+                        }
             else
                 ()
     let $profiles :=
         for $collection in xmldb:get-child-collections($config:app-root || "/profiles")
-        let $config := generator:profile($collection)
+        let $profilePath := $config:app-root || "/profiles/" || $collection || "/config.json"
+        let $raw := generator:load-json-safe($profilePath)
         return
-            map {
-                "type": "profile",
-                "profile": $collection,
-                "title": head(($config?label, $config?pkg?title)),
-                "description": $config?description,
-                "config": $config
-            }
+            if ($raw?_jsonError) then
+                api:configuration-invalid($collection, $profilePath, $raw?_message, "invalid-json", true())
+            else
+                try {
+                    let $config := generator:extends($raw)
+                    return
+                        map {
+                            "type": "profile",
+                            "profile": $collection,
+                            "external": false(),
+                            "title": head(($config?label, $config?pkg?title)),
+                            "description": $config?description,
+                            "config": $config
+                        }
+                } catch * {
+                    api:configuration-invalid($collection, $profilePath, string($err:description), "dependency-error", true())
+                }
     return
         array { $installed, $profiles }
 };
@@ -124,16 +186,64 @@ declare function api:expand-config($request as map(*)) {
 
 declare function api:profiles() {
     for $collection in xmldb:get-child-collections($config:app-root || "/profiles")
-    let $config := generator:load-json($config:app-root || "/profiles/" || $collection || "/config.json", map {})
-    order by if (map:contains($config, "order")) then number($config?order) else 100
+    let $config := generator:load-json-safe($config:app-root || "/profiles/" || $collection || "/config.json")
+    order by
+        if ($config?_jsonError) then
+            999
+        else if (map:contains($config, "order")) then
+            number($config?order)
+        else
+            100
     return
-        map:merge((
-            $config,
-            map { "path": $collection }
-        )),
+        if ($config?_jsonError) then
+            map {
+                "invalidJson": true(),
+                "invalidReason": "invalid-json",
+                "path": $collection,
+                "label": $collection,
+                "description": $config?_message
+            }
+        else
+            map:merge((
+                $config,
+                map { "path": $collection }
+            )),
     for $collection in xmldb:get-child-collections(repo:get-root())
-    let $config := generator:load-json(repo:get-root() || "/" || $collection || "/config.json", map {})
-    where map:contains($config, "type")
+    let $repoConfigPath := repo:get-root() || "/" || $collection || "/config.json"
+    where util:binary-doc-available($repoConfigPath)
+    let $config := generator:load-json-safe($repoConfigPath)
+    return
+        if ($config?_jsonError) then
+            map {
+                "invalidJson": true(),
+                "invalidReason": "invalid-json",
+                "path": $collection,
+                "label": $collection,
+                "description": $config?_message
+            }
+        else if (map:contains($config, "type")) then
+            map:merge((
+                $config,
+                map { "path": $collection }
+            ))
+        else
+            (),
+    let $internal := xmldb:get-child-collections($config:app-root || "/profiles")
+    for $app in xmldb:get-child-collections(repo:get-root())
+    let $profilesRoot := repo:get-root() || "/" || $app || "/profiles"
+    where $profilesRoot != ($config:app-root || "/profiles")
+    where xmldb:collection-available($profilesRoot)
+    for $collection in xmldb:get-child-collections($profilesRoot)
+    where not($collection = $internal)
+    let $configPath := $profilesRoot || "/" || $collection || "/config.json"
+    where util:binary-doc-available($configPath)
+    let $config := generator:load-json-safe($configPath)
+    where not($config?_jsonError) and map:contains($config, "type")
+    order by
+        if (map:contains($config, "order")) then
+            number($config?order)
+        else
+            100
     return
         map:merge((
             $config,
@@ -169,13 +279,24 @@ declare function api:page($request as map(*)) {
 };
 
 declare function api:profile-documentation($request as map(*)) {
-    let $collection := "profiles/" || $request?parameters?profile
-    let $config := generator:load-json($config:app-root || "/" ||$collection || "/config.json", map {})
+    let $name := $request?parameters?profile
+    let $root := generator:profile-path($name)
+    let $collection := "profiles/" || $name
+    return
+        if (empty($root)) then
+            error($errors:NOT_FOUND, "Profile " || $name || " not found")
+        else
+            api:profile-documentation($root, $collection, $name)
+};
+
+declare %private function api:profile-documentation($root as xs:string, $collection as xs:string, $name as xs:string) {
+    let $config := generator:load-json($root || "/config.json", map {})
     let $template := api:resolver("pages/profile-documentation.html")?content
     let $context := map:merge(($config, map {
         "path": $collection,
-        "name": $request?parameters?profile,
-        "abbrev": head(($config?shortname, $request?parameters?profile)),
+        "root": $root,
+        "name": $name,
+        "abbrev": head(($config?shortname, $name)),
         "title": $config?label,
         "profile": $config,
         "context-path": $config:context-path,
@@ -240,7 +361,7 @@ declare function api:source($request as map(*)) {
                 if (util:binary-doc-available($path)) then
                     response:stream-binary(util:binary-doc($path), $mime, $filename)
                 else if (doc-available($path)) then
-                    roaster:response(200, $mime, doc($path))
+                    roaster:response(200, "application/xml", doc($path))
                 else
                     error($errors:NOT_FOUND, "File " || $path || " not found")
         else
@@ -257,17 +378,21 @@ declare function api:resolve-conflict($request as map(*)) {
 declare %private function api:resolve-conflicts($appId as xs:string, $paths as xs:string*) {
     let $target := path:get-package-target($appId)
     return
-        if ($target) then
+        if ($target and xmldb:collection-available($target)) then
             let $jsonPath := path:resolve-path($target, ".jinks.json")
-            let $lastModified := xmldb:last-modified(path:parent($jsonPath), path:basename($jsonPath))
-            let $json := generator:load-json($jsonPath, map {})
-            let $updated :=
-                fold-right($paths, $json, function($path, $input) {
-                    map:remove($input, $path)
-                }) => serialize(map { "method": "json", "indent": true()})
-            let $_ := xmldb:store($target, ".jinks.json", $updated, "application/json")
             return
-                $lastModified
+                if (util:binary-doc-available($jsonPath)) then
+                    let $lastModified := xmldb:last-modified(path:parent($jsonPath), path:basename($jsonPath))
+                    let $json := generator:load-json($jsonPath, map {})
+                    let $updated :=
+                        fold-right($paths, $json, function($path, $input) {
+                            map:remove($input, $path)
+                        }) => serialize(map { "method": "json", "indent": true()})
+                    let $_ := xmldb:store($target, ".jinks.json", $updated, "application/json")
+                    return
+                        $lastModified
+                else
+                    ()
         else
             ()
 };
@@ -340,103 +465,13 @@ declare %private function api:list-collections($request as map(*)) {
         roaster:response(200, "application/json", array { api:collections($root, $collName, $user) })
 };
 
-declare %private function api:list-collection-contents($collection as xs:string, $user as xs:string, $filter as xs:string?) as xs:string* {
-    let $subcollections :=
-        for $child in xmldb:get-child-collections($collection)
-        let $collpath := concat($collection, "/", $child)
-        where sm:has-access(xs:anyURI($collpath), "r")
-        return
-            concat("/", $child)
-    let $resources :=
-        for $r in xmldb:get-child-resources($collection)
-        where sm:has-access(xs:anyURI(concat($collection, "/", $r)), "r")
-        return
-            $r
-    let $all := if ($filter) then ($subcollections, $resources)[contains(., $filter)] else ($subcollections, $resources)
-    for $resource in $all
-    order by $resource collation "http://www.w3.org/2013/collation/UCA?numeric=yes"
-    return
-        $resource
-};
-
 declare %private function api:list-resources($request as map(*)) {
     let $collection := $request?parameters?collection
-    let $user := api:get-user()
     let $start := (number(head(($request?parameters?start, 0))) + 1) cast as xs:integer
-    let $endParam := (number(head(($request?parameters?end, 1000000))) + 1) cast as xs:integer
-    let $filter := $request?parameters?filter
-    let $resources := api:list-collection-contents($collection, $user, $filter)
-    let $count := count($resources) + 1
-    let $end := if ($endParam gt $count) then $count else $endParam
-    let $subset := subsequence($resources, $start, $end - $start + 1)
-    let $parent := $start = 1 and $collection != "/db"
-    let $items :=
-        (
-            if ($parent) then
-                map {
-                    "name": "..",
-                    "permissions": "",
-                    "owner": "",
-                    "group": "",
-                    "last-modified": "",
-                    "writable": sm:has-access(xs:anyURI($collection), "w"),
-                    "isCollection": true(),
-                    "key": $collection
-                }
-            else
-                (),
-            for $resource in $subset
-            let $isCollection := starts-with($resource, "/")
-            let $path :=
-                if ($isCollection) then
-                    concat($collection, $resource)
-                else
-                    concat($collection, "/", $resource)
-            where sm:has-access(xs:anyURI($path), "r")
-            order by $resource collation "http://www.w3.org/2013/collation/UCA?numeric=yes"
-            return
-                let $permissions := sm:get-permissions(xs:anyURI($path))/sm:permission
-                let $owner := $permissions/@owner/string()
-                let $group := $permissions/@group/string()
-                let $lastMod :=
-                    let $date :=
-                        if ($isCollection) then
-                            xmldb:created($path)
-                        else
-                            xmldb:last-modified($collection, $resource)
-                    return
-                        if (xs:date($date) = current-date()) then
-                            format-dateTime($date, "Today [H00]:[m00]:[s00]")
-                        else
-                            format-dateTime($date, "[M00]/[D00]/[Y0000] [H00]:[m00]:[s00]")
-                let $canWrite := sm:has-access(xs:anyURI($path), "w")
-                let $permStr := string($permissions/@mode)
-                let $permDisplay := 
-                    if ($isCollection) then "c" else "-" ||
-                    $permStr ||
-                    (if ($permissions/sm:acl/@entries ne "0") then "+" else "")
-                return map:merge((
-                    map {
-                        "name": xmldb:decode-uri(xs:anyURI(if ($isCollection) then substring-after($resource, "/") else $resource)),
-                        "permissions": $permDisplay,
-                        "owner": $owner,
-                        "group": $group,
-                        "key": xs:anyURI($path),
-                        "last-modified": $lastMod,
-                        "writable": $canWrite,
-                        "isCollection": $isCollection
-                    },
-                    if (not($isCollection)) then
-                        map { "mime": xmldb:get-mime-type(xs:anyURI($path)) }
-                    else
-                        ()
-                ))
-        )
+    let $end := (number(head(($request?parameters?end, 1000000))) + 1) cast as xs:integer
     return
-        roaster:response(200, "application/json", map {
-            "total": count($resources) + (if ($parent) then 1 else 0),
-            "items": array { $items }
-        })
+        roaster:response(200, "application/json",
+            coll:list($collection, $request?parameters?filter, $start, $end, true()))
 };
 
 declare function api:create-collection($request as map(*)) {
@@ -463,81 +498,15 @@ declare function api:create-collection($request as map(*)) {
             })
 };
 
-declare %private function api:delete-collection($collName as xs:string, $user as xs:string) as map(*) {
-    if (sm:has-access(xs:anyURI($collName), "w")) then
-        try {
-            let $_ := xmldb:remove($collName)
-            return
-                map { "status": "ok" }
-        } catch * {
-            map {
-                "status": "fail",
-                "item": $collName,
-                "message": $err:description
-            }
-        }
-    else
-        map {
-            "status": "fail",
-            "item": $collName,
-            "message": "You are not allowed to write to collection " || xmldb:decode-uri(xs:anyURI($collName))
-        }
-};
-
-declare %private function api:delete-resource($collection as xs:string, $resource as xs:string, $user as xs:string) as map(*) {
-    let $components := analyze-string($resource, "^(.*)/([^/]+)$")//fn:group/string()
-    let $resource-collection := $components[1]
-    let $resource-name := $components[2]
-    let $canWrite :=
-        sm:has-access(xs:anyURI($resource), "w") and
-        sm:has-access(xs:anyURI($resource-collection), "w")
-    return
-        if ($canWrite) then
-            try {
-                let $_ := xmldb:remove($resource-collection, $resource-name)
-                return
-                    map { "status": "ok" }
-            } catch * {
-                map {
-                    "status": "fail",
-                    "item": $resource,
-                    "message": $err:description
-                }
-            }
-        else
-            map {
-                "status": "fail",
-                "item": $resource,
-                "message": "You are not allowed to write to resource " || $resource
-            }
-};
-
 declare function api:delete-resources($request as map(*)) {
     let $collection := $request?parameters?collection
     let $removeParam := $request?parameters?remove
     let $selections :=
         if ($removeParam instance of array(*)) then
             $removeParam?*
-        else if ($removeParam instance of xs:string) then
-            $removeParam
         else
             $removeParam
-    let $user := api:get-user()
-    let $results :=
-        for $selection in $selections
-        let $path :=
-            if (starts-with($selection, "/")) then
-                $selection
-            else
-                $collection || "/" || $selection
-        let $isCollection := xmldb:collection-available($path)
-        let $response :=
-            if ($isCollection) then
-                api:delete-collection($path, $user)
-            else
-                api:delete-resource($collection, $path, $user)
-        return
-            $response
+    let $results := coll:delete($collection, $selections)
     return
         if (some $r in $results satisfies $r?status = "fail") then
             let $failures := $results[?status = "fail"]
@@ -648,12 +617,7 @@ declare function api:rename-resource($request as map(*)) {
             })
         else
             try {
-                let $isCollection := xmldb:collection-available($collection || "/" || $resource)
-                let $_ :=
-                    if ($isCollection) then
-                        xmldb:rename($collection || "/" || $resource, $newName)
-                    else
-                        xmldb:rename($collection, $resource, $newName)
+                let $_ := coll:rename($collection, $resource, $newName)
                 return
                     roaster:response(200, "application/json", map { "status": "ok" })
             } catch * {
@@ -924,31 +888,6 @@ declare function api:change-properties($request as map(*)) {
         }
 };
 
-declare %private function api:mkcol-recursive($collection as xs:string, $components as xs:string*) as xs:string? {
-    if (exists($components)) then
-        let $newColl := concat($collection, "/", $components[1])
-        return (
-            xmldb:create-collection($collection, $components[1]),
-            api:mkcol-recursive($newColl, subsequence($components, 2))
-        )[last()]
-    else
-        ()
-};
-
-declare %private function api:mkcol($collection as xs:string, $path as xs:string) as xs:string? {
-    api:mkcol-recursive($collection, tokenize($path, "/"))
-};
-
-declare %private function api:store-file($root as xs:string, $path as xs:string, $data as item()) as xs:string {
-    if (matches($path, "/[^/]+$")) then
-        let $split := analyze-string($path, "^(.*)/([^/]+)$")//fn:group/string()
-        let $newCol := api:mkcol($root, $split[1])
-        return
-            xmldb:store($newCol, $split[2], $data)
-    else
-        xmldb:store($root, $path, $data)
-};
-
 declare %private function api:get-descriptors($zipPath as xs:string) as element()? {
     let $binary := util:binary-doc($zipPath)
     return
@@ -989,7 +928,7 @@ declare function api:upload($request as map(*)) {
         else
             try {
                 let $path := head(($pathParam, $name))
-                let $storedPath := api:store-file($collection, $path, $data)
+                let $storedPath := coll:store($collection, $path, $data)
                 let $mime := xmldb:get-mime-type(xs:anyURI($storedPath))
                 let $components := analyze-string($storedPath, "^(.*)/([^/]+)$")//fn:group/string()
                 let $size := 

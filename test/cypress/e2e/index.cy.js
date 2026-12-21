@@ -27,7 +27,8 @@ describe('index page', () => {
         .should('have.attr', 'logged-in')
     })
 
-    it('mode button should toggle between light and dark', () => {
+    //atm we don't have dark mode, might be reinstated
+    it.skip('mode button should toggle between light and dark', () => {
       cy.get('body')
         .invoke('attr', 'data-theme')
         .should('be.oneOf', [undefined, null, '', 'dark', 'light'])
@@ -157,17 +158,8 @@ describe('index page', () => {
       const appUri = 'https://e-editiones.org/apps/e2etest'
       const repoXQuery = `repo:undeploy('${appUri}'), repo:remove('${appUri}')`
 
-      cy.request({
-        method: 'GET',
-        url: `http://localhost:8080/exist/rest/db`,
-        auth: { user: 'admin', pass: '' },
-        qs: {
-          _query: repoXQuery,
-          _wrap: 'no',
-        }
-      }).then(({ status, body }) => {
-        cy.wrap(status).should('eq', 200)
-        cy.wrap(body).should('match', /result="ok"/)
+      cy.existQuery(repoXQuery).then(({ result }) => {
+        cy.wrap(result).should('match', /result="ok"/)
       })
 
       })

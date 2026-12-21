@@ -101,16 +101,22 @@ declare function idx:resolve-place($key) {
     $idx:registers/id($key)/tei:placeName
 };
 
+declare function idx:taxonomy() as document-node()? {
+    let $path := $idx:app-root || "/data/taxonomy.xml"
+    return
+        if (doc-available($path)) then doc($path) else ()
+};
+
 declare function idx:get-genre($header as element()?) {
     for $target in $header//tei:textClass/tei:catRef[@scheme="#genre"]/@target
-    let $category := id(substring($target, 2), doc($idx:app-root || "/data/taxonomy.xml"))
+    let $category := idx:taxonomy() ! id(substring($target, 2), .)
     return
         $category/ancestor-or-self::tei:category[parent::tei:category]/tei:catDesc
 };
 
 declare function idx:get-classification($header as element()?, $scheme as xs:string) {
     for $target in $header//tei:textClass/tei:catRef[@scheme="#" || $scheme]/@target
-    let $category := id(substring($target, 2), doc($idx:app-root || "/data/taxonomy.xml"))
+    let $category := idx:taxonomy() ! id(substring($target, 2), .)
     return
         $category/ancestor-or-self::tei:category[parent::tei:category]/tei:catDesc
 };

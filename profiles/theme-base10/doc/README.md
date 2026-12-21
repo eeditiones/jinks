@@ -13,6 +13,7 @@ The following table shows the current list of settings which can be changed via 
 | `colors.palette` | Predefined color palette to use for the application | `"neutral"` |
 | `colors.palettes.beige` | *No description available* | `"palette-beige.css"` |
 | `colors.palettes.blue` | *No description available* | `"palette-blue.css"` |
+| `colors.palettes.dark` | *No description available* | `"palette-dark.css"` |
 | `colors.palettes.green` | *No description available* | `"palette-green.css"` |
 | `colors.palettes.neutral` | *No description available* | `"palette-neutral.css"` |
 | `colors.palettes.teal` | *No description available* | `"palette-teal.css"` |
@@ -26,16 +27,19 @@ The following table shows the current list of settings which can be changed via 
 | `fonts.content.line-height` | *No description available* | `"150%"` |
 | `fonts.content.size` | Font size for the content area. Use `rem` for relative size. | `"1.25rem"` |
 | `fonts.content.weight` | Font weight for the content area. Use `normal` for regular weight, `bold` for bold weight, etc. | `"400"` |
+| `fonts.footnote.padding` | Footnote anchor padding | `"0 0 0 .25em"` |
 | `fonts.footnote.size` | Font size for footnotes. Use `rem` for relative size. | `"0.9em"` |
 | `fonts.heading.family` | Font family for headings | `"'Inter', 'Noto', sans-serif"` |
 | `fonts.heading.size` | Font size for headings. Use `rem` for relative size. | `"1.2rem"` |
-| `fonts.heading.weight` | Font weight for headings. Use `normal` for regular weight, `bold` for bold weight, etc. | `"400"` |
+| `fonts.heading.weight` | Font weight for headings. Use `normal` for regular weight, `bold` for bold weight, etc. | `"600"` |
 | `fonts.menubar.size` | Font size for the menubar. Use `rem` for relative size. | `"14px"` |
 | `fonts.toc.size` | Font size for table of contents. Use `rem` for relative size. | `"1.125rem"` |
 | `icons` | List of icon files to include in the theme. Path should be relative to resources/css. | `[0 items]` |
+| `layout.after.collapsible` | If true, the after sidebar can be collapsed and expanded | `true` |
 | `layout.after.hidden` | If true, the after sidebar will be initially hidden | `false` |
 | `layout.after.toggle` | If true, add a toggle button to the after sidebar to collapse and expand | `true` |
 | `layout.after.width` | Width of the after sidebar | `"min(30vw, 356px)"` |
+| `layout.before.collapsible` | If true, the before sidebar can be collapsed and expanded | `true` |
 | `layout.before.hidden` | If true, the before sidebar will be initially hidden | `false` |
 | `layout.before.toggle` | If true, add a toggle button to the before sidebar to collapse and expand | `true` |
 | `layout.before.width` | Width of the before sidebar | `"min(30vw, 356px)"` |

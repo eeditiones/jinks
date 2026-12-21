@@ -5,12 +5,13 @@
     "id": "https://e-editiones.org/app/tei-publisher/jinntap",
     "label": "JinnTap Editor",
     "description": "Edit documents using a WYSIWYM editor.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "pkg": {
         "dependencies": [
             {
                 "package": "http://expath.org/ns/crypto",
-                "semver": "6"
+                "semver-min": "6",
+                "semver-max": "7"
             },
             {
                 "package": "http://existsolutions.com/ns/jwt",
@@ -27,6 +28,14 @@
     "templating": {
         "use": [ "templates/editor-blocks.html" ]
     },
+    "api": [
+        {
+            "spec": "jinntap-api.json",
+            "prefix": "jtapi",
+            "path": "jinntap-api.xql",
+            "id": "http://e-editiones.org/api/jinntap"
+        }
+    ],
     "features": {
         "collab": {
             "enable": false,
@@ -34,9 +43,18 @@
         },
         "jinntap": {
             "enabled": false,
-            "version": "1.27.0",
+            "version": "2.0.0",
             "cdn": "https://cdn.jsdelivr.net/npm/@jinntec/jinntap",
-            "schema": "resources/schema/schema.json"
+            "default-format": "tei",
+            "toolbar-button": true,
+            "formats": {
+                "tei": {
+                    "schema": "resources/schema/tei-schema.json"
+                },
+                "jats": {
+                    "schema": "resources/schema/jats-schema.json"
+                }
+            }
         }
     }
 }

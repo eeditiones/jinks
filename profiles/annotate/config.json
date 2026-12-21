@@ -2,13 +2,16 @@
     "$schema": "../../schema/jinks.json",
     "type": "feature",
     "id": "https://e-editiones.org/app/tei-publisher/annotations",
-    "version": "1.0.0",
+    "version": "2.0.1",
     "label": "Annotation Editor",
     "description": "Creates an application for annotating TEI documents.",
     "category": "workflow",
     "depends": [
         "base10",
         "forms"
+    ],
+    "i18n": [
+        "annotations"
     ],
     "defaults": {
         "upload": "annotate"
@@ -30,5 +33,17 @@
             "path": "annotations/annotations.xql",
             "spec": "annotations/api.json"
         }
-    ]
+    ],
+    "features": {
+        "annotate": {
+            "configs": {
+                "tei": {
+                    "key": "key",
+                    "id": "http://teipublisher.com/api/annotations/config/tei",
+                    "path": "tei-annotation-config.xqm"
+                }
+            },
+            "toolbar-button": true
+        }
+    }
 }
