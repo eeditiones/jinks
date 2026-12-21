@@ -2,9 +2,7 @@
     <teiHeader>
         <fileDesc>
             <titleStmt>
-                <title>Serafin Letters <desc>15th c. manuscript correspondence with parallel
-                        translation</desc>
-                </title>
+                <title>Serafin Letters <desc>15th c. manuscript correspondence with parallel translation</desc></title>
             </titleStmt>
             <publicationStmt>
                 <publisher>e-editiones</publisher>
@@ -41,9 +39,69 @@
     </teiHeader>
     <text>
         <body>
-            <schemaSpec start="TEI teiCorpus" ident="serafin" source="teipublisher.odd">
+            <schemaSpec start="TEI" ident="serafin" source="teipublisher.odd">
+
+                <!-- ==============================================================
+                     1. Modules
+
+                     `tei` is the infrastructure module (classes, macros, datatypes)
+                     and is always required. The remaining seven are every module the
+                     edition draws on; the include lists are exhaustive.
+
+                     Scope: the letters, and nothing else. The registers
+                     (data/registers/*.xml) are separate documents with a
+                     structure of their own — standOff/listPerson, listPlace,
+                     listOrg, listBibl — and they are not validated against this
+                     schema, so `person`, `place`, `org`, `bibl/@type="work"`
+                     and the rest of the register vocabulary are left out. The
+                     letters reach the registers only by pointer (persName/@key,
+                     placeName/@key), which no schema follows.
+
+                     This is a schema decision, not a rendering one: the
+                     processing models are compiled independently of these
+                     include lists, so the register entries pulled into a letter
+                     page by the `mode='register'` models below still render
+                     through teipublisher.odd's inherited person / place specs.
+                     ============================================================== -->
+                <moduleRef key="tei"/>
+                <moduleRef key="core"
+                    include="add bibl corr date del editor emph expan gap head hi lb
+                             note p publisher ref resp respStmt sic title unclear"/>
+                <moduleRef key="header"
+                    include="availability catRef change correspAction correspContext
+                             correspDesc creation editorialDecl encodingDesc fileDesc idno
+                             langUsage language licence listChange profileDesc publicationStmt
+                             revisionDesc schemaRef sourceDesc teiHeader textClass
+                             titleStmt"/>
+                <moduleRef key="linking" include="anchor listAnnotation seg standOff"/>
+                <moduleRef key="msdescription"
+                    include="msContents msDesc msIdentifier physDesc repository"/>
+                <!-- Only the name elements: a letter points at the registers, it
+                     does not contain them. -->
+                <moduleRef key="namesdates" include="orgName persName placeName"/>
+                <moduleRef key="textstructure"
+                    include="TEI div opener postscript signed text"/>
+                <moduleRef key="transcr" include="ex subst supplied surplus"/>
+
                 <elementSpec ident="gap" mode="change">
-                    <desc>Lacunae, after the Leiden conventions.</desc>
+                    <desc>Lacunae, after the Leiden conventions. Note that 100 of the 104 gaps in
+                        the edition carry no @quantity or @unit at all, so they fall to the
+                        undetermined-extent rule ("[- - -]"); only four are measured.</desc>
+                    <attList>
+                        <attDef ident="unit" mode="change">
+                            <desc>The unit @quantity counts. Only a gap measured in characters
+                                can be printed as Leiden dots; one measured in words prints as
+                                an undetermined lacuna, with the count kept in the XML.</desc>
+                            <valList type="semi" mode="replace">
+                                <valItem ident="chars">
+                                    <desc>Extent in characters.</desc>
+                                </valItem>
+                                <valItem ident="words">
+                                    <desc>Extent in words.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
                     <model predicate="desc" behaviour="inline"/>
 
                     <!-- Leiden: a lost passage of known extent is one dot per lost
@@ -128,6 +186,52 @@
                         standOff, but present in every whole-document output.</desc>
                     <model behaviour="omit"/>
                 </elementSpec>
+                <elementSpec ident="anchor" mode="change">
+                    <desc>SERAFIN: as in teipublisher.odd, except that in Typst the
+                        text-critical notes (type="transcription", marked a, b, …) go to
+                        the margin, leaving the footnotes to the commentary (1, 2, …).</desc>
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>Only note anchors are used: the point in the text where a
+                                standOff note is pulled in. The models below branch on this,
+                                so the list is closed.</desc>
+                            <valList type="closed" mode="replace">
+                                <valItem ident="note">
+                                    <desc>Anchor for a note held in standOff/listAnnotation.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                    <model predicate="$parameters?mode=('toc', 'breadcrumb')" behaviour="omit"/>
+                    <model output="opm-latex" predicate="@type='note' and (let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/@type = 'transcription')" behaviour="note">
+                        <desc>LaTeX: the text-critical note goes into reledmac's apparatus,
+                            with its letter.</desc>
+                        <param name="content" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/node()"/>
+                        <param name="label" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/@n/string()"/>
+                    </model>
+                    <model output="opm-latex" predicate="@type='note'" behaviour="note">
+                        <desc>LaTeX: the commentary becomes reledmac's numbered footnotes
+                            (\footnoteA), which work inside numbered text.</desc>
+                        <param name="content" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/node()"/>
+                        <param name="series" value="'A'"/>
+                    </model>
+                    <model predicate="@corresp" behaviour="note">
+                        <param name="content" value="let $target := @corresp return root($parameters?root)/id($target)/node()"/>
+                        <param name="label" value="@n"/>
+                    </model>
+                    <model output="typst" predicate="@type='note' and (let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/@type = 'transcription')" behaviour="note">
+                        <param name="content" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/node()"/>
+                        <param name="label" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/@n/string()"/>
+                        <param name="place" value="'margin'"/>
+                    </model>
+                    <model predicate="@type='note'" behaviour="note">
+                        <param name="content" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/node()"/>
+                        <param name="label" value="let $target := '#' || @xml:id return root($parameters?root)//listAnnotation/note[@target=$target]/@n/string()"/>
+                    </model>
+                    <model predicate="@xml:id" behaviour="anchor">
+                        <param name="id" value="@xml:id"/>
+                    </model>
+                </elementSpec>
                 <elementSpec ident="lb" mode="change">
                     <!-- Print does not keep the manuscript lineation, so a line
                          beginning becomes an ordinary word space. Dropping it outright
@@ -146,6 +250,26 @@
                     <model behaviour="inline"/>
                 </elementSpec>
                 <elementSpec ident="note" mode="change">
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>Suggested, not closed: the one kind a letter carries today,
+                                but an editor may add categories without touching the ODD. An
+                                untyped note is the commentary. ("bio", the biographical note
+                                of a person register entry, is not listed: the registers are
+                                not validated against this schema.)</desc>
+                            <valList type="semi" mode="replace">
+                                <valItem ident="transcription">
+                                    <desc>Text-critical note on the transcription; lettered a, b,
+                                        c … and set in the margin in Typst.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                        <attDef ident="n" mode="change">
+                            <desc>Note label. Letters (a, b, c …) mark text-critical notes,
+                                numbers (1, 2, 3 …) the commentary; the two series are
+                                rendered to different places in print.</desc>
+                        </attDef>
+                    </attList>
                     <model predicate="ancestor::listAnnotation" behaviour="inline">
                         <desc>SERAFIN: notes stored in the standOff section, therefore they just
                             need to be rendered inline when pulled from corresponding anchor element
@@ -173,12 +297,16 @@
                         <param name="translation" value="let $id := @xml:id return root()//seg[@corresp = '#' || $id]"/>
                         <pb:template xml:space="preserve" xmlns=""><![CDATA[#opm-parallel([[[content]]], [[[translation]]]);]]></pb:template>
                     </model>
+                    <model output="opm-latex" behaviour="inline">
+                        <desc>One reledmac paragraph per seg, so reledpar can line up each
+                            Latin sentence with its translation.</desc>
+                        <pb:template xml:space="preserve" xmlns=""><![CDATA[\pstart [[content]] \pend
+]]></pb:template>
+                    </model>
+                    <model output="latex" behaviour="inline"/>
                     <model output="print" behaviour="inline"/>
                     <model output="plain" behaviour="inline"/>
                     <model output="docx" behaviour="inline"/>
-                    <model output="latex" behaviour="inline">
-                        <pb:template xml:space="preserve" xmlns=""><![CDATA[\pstart [[content]] \pend]]></pb:template>
-                    </model>
                     <model output="epub" behaviour="inline"/>
                     <model predicate="@corresp" behaviour="webcomponent" useSourceRendition="true">
                         <desc>SERAFIN</desc>
@@ -203,6 +331,37 @@
                     <model output="print" behaviour="document">
                         <desc>SERAFIN</desc>
                         <param name="content" value="(.//titleStmt/title[not(@level)], .//fileDesc/sourceDesc/msDesc, .//profileDesc/correspDesc/correspAction[@type='sent']/date, .//text[@type='source'], .//text[@type='translation'])"/>
+                    </model>
+                    <model output="opm-latex" behaviour="block">
+                        <desc>LaTeX with reledpar (see templates/letter.tex.tpl): the
+                            transcription on the left, the translation on the right, one
+                            \pstart … \pend per seg. Each source seg is paired with the
+                            translation seg pointing to it, so the two sides stay aligned.
+                            The header only feeds the metadata behaviour.</desc>
+                        <param name="header" value="teiHeader"/>
+                        <param name="source" value=".//text[@type='source']//seg"/>
+                        <param name="translation" value="for $seg in .//text[@type='source']//seg return .//text[@type='translation']//seg[@corresp = '#' || $seg/@xml:id]"/>
+                        <pb:template xml:space="preserve" xmlns=""><![CDATA[[[header]]
+\begin{pairs}
+\begin{Leftside}
+\selectlanguage{latin}
+\beginnumbering
+[[source]]
+\endnumbering
+\end{Leftside}
+\begin{Rightside}
+\beginnumbering
+[[translation]]
+\endnumbering
+\end{Rightside}
+\end{pairs}
+\Columns]]></pb:template>
+                    </model>
+                    <model output="typst" behaviour="document">
+                        <desc>Typst accepts "plain" models too, so without this one the plain
+                            sequence below would print the translation a second time after the
+                            parallel rows. The header and both texts go through their own
+                            models, which pair the translation with the source.</desc>
                     </model>
                     <modelSequence output="plain">
                         <desc>SERAFIN</desc>
@@ -232,6 +391,9 @@
                             move between documents</desc>
                         <param name="content" value="descendant::correspContext"/>
                     </model>
+                    <!-- The registers list the people and places of the letter itself.
+                         correspContext only describes the neighbouring letters, so the
+                         names in it are left out here and in the div models below. -->
                     <model predicate="$parameters?mode = 'register' and $parameters?category = 'people'" behaviour="pass-through">
                         <desc>Output people register only (for a dedicated tab)</desc>
                         <param name="people" value="for $key in distinct-values((root(.)//persName[not(ancestor::correspContext)]/@key, root(.)//persName[not(ancestor::correspContext)]/@ref)) return collection($global:register-root)/id($key)[self::person]"/>
@@ -288,6 +450,9 @@
                         </model>
                         <model behaviour="block" />
                     </modelSequence>
+                    <!-- DOCX: the HTML template of the final pass-through model below
+                         cannot be rendered into OOXML, which would drop the letter. -->
+                    <model output="docx" behaviour="block"/>
                     <model predicate="$parameters?mode = 'register' and $parameters?category = 'people'" behaviour="pass-through">
                         <param name="people" value="let $refs := (root(.)//persName[@key or @ref][not(ancestor::correspContext)], root(.)//rs[@type='person'][@key or @ref][not(ancestor::correspContext)]), $keys := for $i in ($refs/@key, $refs/@ref) return $i ! tokenize(., ' ')  return for $key in distinct-values($keys) return collection($global:register-root)/id($key)[self::person]"/>
                         <pb:template xml:space="preserve" xmlns=""><div class="register">
@@ -329,6 +494,36 @@
                     </model>
                 </elementSpec>
                 <elementSpec ident="text" mode="change">
+                    <desc>The edition nests a pair of `text` elements — the Latin transcription
+                        and the Polish translation — directly inside the outer `text`, and each
+                        of those holds its `div` without an intervening `body`. Plain TEI does
+                        not allow either: `text` requires `body` or `group`. The conformant
+                        spelling of exactly this structure is
+                        `text/group/text/body/div`, and migrating to it would let this content
+                        model be dropped; until then the schema has to describe the files as
+                        they are, or it describes nothing. No letter has a `body` — the outer
+                        `text` holds the pair, the inner two hold their `div` — so `body` is
+                        not in the alternation and not in the schema at all.</desc>
+                    <content>
+                        <alternate>
+                            <elementRef key="text" minOccurs="2" maxOccurs="2"/>
+                            <elementRef key="div" minOccurs="1" maxOccurs="unbounded"/>
+                        </alternate>
+                    </content>
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>Which half of the letter this is. The ODD's own models branch
+                                on these two values, so the list is closed.</desc>
+                            <valList type="closed" mode="replace">
+                                <valItem ident="source">
+                                    <desc>The transcription of the manuscript.</desc>
+                                </valItem>
+                                <valItem ident="translation">
+                                    <desc>The modern Polish translation.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
                     <!-- The translation is pulled into the parallel rows above, so it
                          must not also print as a second block after the source. -->
                     <model output="typst" predicate="@type = 'translation'" behaviour="omit"/>
@@ -354,7 +549,11 @@
                     <model output="epub" behaviour="pass-through">
                         <param name="content" value="fileDesc/titleStmt"/>
                     </model>
-                    <model output="latex" behaviour="metadata"/>
+                    <model output="opm-latex" behaviour="pass-through">
+                        <desc>LaTeX: the same, so the title reaches the template's metadata
+                            (the inherited title model's latex metadata behaviour)</desc>
+                        <param name="content" value="fileDesc/titleStmt/title[1]"/>
+                    </model>
                     <model output="fo" behaviour="omit"/>
                     <model output="docx" behaviour="pass-through">
                         <param name="content" value="fileDesc/titleStmt"/>
@@ -415,7 +614,62 @@
                     </modelSequence>
                     <model output="web" behaviour="block"/>
                 </elementSpec>
+                <elementSpec ident="msIdentifier" mode="change">
+                    <desc>Repository and shelfmark, the only two the edition records. Dropping
+                        TEI's place hierarchy (country, region, settlement, institution) and
+                        the altIdentifier branch keeps collection, institution, msName and
+                        altIdentifier out of the schema.</desc>
+                    <content>
+                        <sequence>
+                            <elementRef key="repository"/>
+                            <elementRef key="idno"/>
+                        </sequence>
+                    </content>
+                </elementSpec>
+                <elementSpec ident="physDesc" mode="change">
+                    <desc>A sentence of prose on dimensions and condition ("209 × 260 mm; ślady
+                        zawilgocenia…"). TEI's model.physDescPart — handDesc, bindingDesc,
+                        decoDesc and the rest — is dropped; no letter carries one.</desc>
+                    <content>
+                        <classRef key="model.pLike" minOccurs="1" maxOccurs="unbounded"/>
+                    </content>
+                </elementSpec>
+                <elementSpec ident="msContents" mode="change">
+                    <desc>Every letter describes its manuscript in a sentence of prose
+                        ("recto: tekst listu, podpis, dopisek; verso: adres, ślady po
+                        pieczęci"), which is TEI's `model.pLike` branch. The other branch —
+                        summary, textLang, titlePage, msItem — is dropped: nothing in the
+                        edition uses it, and keeping it pulled 23 elements into the schema,
+                        the whole msItem/biblStruct chain among them, that no letter can
+                        contain. Restore the stock content model before encoding a
+                        structured manuscript description.</desc>
+                    <content>
+                        <classRef key="model.pLike" minOccurs="1" maxOccurs="unbounded"/>
+                    </content>
+                </elementSpec>
                 <elementSpec ident="msDesc" mode="change">
+                    <desc>All 46 letters describe the manuscript the same way: where it is,
+                        what is on it, what it looks like. TEI's history, additional, msPart
+                        and msFrag branches are dropped — see msContents for the reasoning
+                        and the cost of keeping them.</desc>
+                    <content>
+                        <sequence>
+                            <elementRef key="msIdentifier"/>
+                            <elementRef key="msContents"/>
+                            <elementRef key="physDesc"/>
+                        </sequence>
+                    </content>
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>Every letter in the edition survives as a fair copy; kept open
+                                for drafts and registers of outgoing letters.</desc>
+                            <valList type="semi" mode="replace">
+                                <valItem ident="fair-copy">
+                                    <desc>A fair copy of the letter as sent.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
                     <model predicate="$parameters?mode='metadata-panel'" behaviour="listItem"/>
                     <model behaviour="paragraph">
                         <param name="content" value="('Or.:', msIdentifier, physDesc/p/node(), msContents/p/node())"/>
@@ -440,6 +694,9 @@
                     <model output="typst" predicate="ancestor::teiHeader" behaviour="metadata">
                         <param name="key" value="'title'"/>
                     </model>
+                    <model output="opm-latex" predicate="ancestor::teiHeader" behaviour="metadata">
+                        <param name="key" value="'title'"/>
+                    </model>
                     <model output="print" predicate="parent::titleStmt and not(@level)" behaviour="heading">
                         <desc>Document title page only — this model had no predicate at all, so it
                             was winning first-match-wins for *every* title element compiled for
@@ -456,7 +713,16 @@
                     </model>
                     <model predicate="$parameters?mode=('breadcrumb', 'title')" behaviour="inline"/>
                     <model predicate="$parameters?mode='metadata-panel'" behaviour="block"/>
-                    <model predicate="$parameters?mode='register-details' and $parameters?static" behaviour="link">
+                    <model output="opm-web" predicate="$parameters?mode='register-details' and $parameters?static and parent::titleStmt" behaviour="link">
+                        <desc>A letter on a register entry's page (people/, places/): opm writes each
+                            letter into a directory named after its file, one level up. Only the
+                            letter's own title: a title cited in an entry's note is not a link.</desc>
+                        <param name="uri" value="'../' || tokenize(document-uri(root(.)), '/')[last()] || '/001.html'"/>
+                        <param name="content" value="string()"/>
+                    </model>
+                    <model predicate="$parameters?mode='register-details' and $parameters?static and parent::titleStmt" behaviour="link">
+                        <desc>The same in TEI Publisher, whose static site puts each letter
+                            under letters/.</desc>
                         <param name="uri" value="$parameters?context-path || '/letters/' || util:document-name(.) || '/1/index.html'"/>
                         <param name="content" value="string()"/>
                     </model>
@@ -474,12 +740,210 @@
                     </model>
                     <model behaviour="inline"/>
                 </elementSpec>
+                <elementSpec ident="correspContext" mode="change">
+                    <desc>opm: emit machine-readable stems for the letter toolbar
+                        (letter.html.tpl, Astro FolioNav) instead of the pb-popover icon
+                        toolbar. The opm-* models are skipped by tei-publisher-lib, which
+                        reaches the stock teipublisher.odd models copied in below them
+                        (mode="change" replaces the inherited models, so they have to be
+                        repeated here).</desc>
+                    <model output="opm-web" predicate="$parameters?mode='edition-navigation'" behaviour="pass-through">
+                        <param name="previous" value="let $t := (ref[@type = ('previous', 'prev')]/@target)[1] return if ($t) then replace($t, '\.xml$', '') else ()"/>
+                        <param name="next" value="let $t := (ref[@type = 'next']/@target)[1] return if ($t) then replace($t, '\.xml$', '') else ()"/>
+                        <param name="previous-in-correspondence" value="let $t := (ref[@type = 'previous-in-correspondence']/@target)[1] return if ($t) then replace($t, '\.xml$', '') else ()"/>
+                        <param name="next-in-correspondence" value="let $t := (ref[@type = 'next-in-correspondence']/@target)[1] return if ($t) then replace($t, '\.xml$', '') else ()"/>
+                        <pb:template xmlns="" xml:space="preserve"><nav class="corresp-nav" hidden="hidden" data-previous="[[previous]]" data-next="[[next]]" data-previous-in-correspondence="[[previous-in-correspondence]]" data-next-in-correspondence="[[next-in-correspondence]]"></nav></pb:template>
+                    </model>
+                    <!-- opm: the toolbar is only produced via mode=edition-navigation.
+                         Spelled out per channel (web, print and EPUB; Markdown, Typst
+                         and LaTeX; DOCX) with a predicate, since a model without one is
+                         compiled as the default and sorted last. -->
+                    <model output="opm-web" predicate="true()" behaviour="omit"/>
+                    <model output="opm-plain" predicate="true()" behaviour="omit"/>
+                    <model output="opm-docx" predicate="true()" behaviour="omit"/>
+                    <!-- TEI Publisher: the stock models from teipublisher.odd. -->
+                    <model predicate="$parameters?static" behaviour="pass-through">
+            <desc>Outputs links to next/previous letter within entire and current correspondence (static mode)</desc>
+            <param name="previous-in-correspondence-target" value="ref[@type = 'previous-in-correspondence']/@target"/>
+            <param name="previous-target" value="ref[@type = 'previous']/@target"/>
+            <param name="next-target" value="ref[@type = 'next']/@target"/>
+            <param name="next-in-correspondence-target" value="ref[@type = 'next-in-correspondence']/@target"/>
+            <param name="svg" value="$parameters?context-path || '/resources/css/correspondence-icons.svg'"/>
+            <param name="previous-in-correspondence" value="ref[@type = 'previous-in-correspondence']"/>
+            <param name="previous" value="ref[@type = 'previous']"/>
+            <param name="next-in-correspondence" value="ref[@type = 'next-in-correspondence']"/>
+            <param name="next" value="ref[@type = 'next']"/>
+            <param name="context" value="$parameters?context-path || '/' || substring-after(util:collection-name($parameters?root), $global:data-root || &#34;/&#34;)"/>
+            <pb:template xmlns="" xml:space="preserve"><ul class="correspContext light" role="group">
+                            <li>
+                                <pb-popover>
+                                    <a href="[[context]]/[[previous-target]]/1/index.html" slot="default" class="correspRef">
+                                        <svg class="icon">
+                                        <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="[[svg]]#previous"/>
+                                        </svg>
+                                    </a>
+                                    <template slot="alternate">[[ previous ]]</template>
+                                </pb-popover>
+                            </li>
+                            <li>
+                                <pb-popover>
+                                    <a href="[[context]]/[[previous-in-correspondence-target]]/1/index.html" slot="default" class="correspRef">
+                                        <svg class="icon">
+                                        <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="[[svg]]#previous-in-correspondence"/>
+                                        </svg>
+                                    </a>
+                                    <template slot="alternate">[[ previous-in-correspondence ]]</template>
+                                </pb-popover>
+                            </li>
+                            <li>
+                                <pb-popover>
+                                    <a href="[[context]]/[[next-in-correspondence-target]]/1/index.html" emit="transcription" subscribe="transcription" slot="default" class="correspRef">
+                                        <svg class="icon">
+                                        <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="[[svg]]#next-in-correspondence"/>
+                                        </svg>
+                                    </a>
+                                    <template slot="alternate">[[ next-in-correspondence ]]</template>
+                                </pb-popover>
+                            </li>
+                            <li>
+                                <pb-popover>
+                                    <a href="[[context]]/[[next-target]]/1/index.html" emit="transcription" subscribe="transcription" slot="default" class="correspRef">
+                                        <svg class="icon">
+                                        <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="[[svg]]#next"/>
+                                        </svg>
+                                    </a>
+                                    <template slot="alternate">[[ next ]]</template>
+                                </pb-popover>
+                            </li>
+                            </ul>
+                        </pb:template>
+        </model>
+                    <model behaviour="pass-through">
+            <desc>Outputs links to next/previous letter within entire corpus and current correspondence</desc>
+            <param name="previous-in-correspondence" value="if ($parameters?in-correspondence = 'true') then head((ref[@type = 'previous-in-correspondence'], &lt;ref type=&#34;previous-in-correspondence&#34; subtype=&#34;placeholder&#34;/&gt;)) else ()"/>
+            <param name="previous" value="head((ref[@type = ('previous', 'prev')], &lt;ref type=&#34;previous&#34; subtype=&#34;placeholder&#34;/&gt;))"/>
+            <param name="next-in-correspondence" value="if ($parameters?in-correspondence = 'true') then head((ref[@type = 'next-in-correspondence'], &lt;ref type=&#34;next-in-correspondence&#34; subtype=&#34;placeholder&#34;/&gt;)) else ()"/>
+            <param name="next" value="head((ref[@type = 'next'], &lt;ref type=&#34;next&#34; subtype=&#34;placeholder&#34;/&gt;))"/>
+            <pb:template xmlns="" xml:space="preserve"><ul class="correspContext light" role="group">
+                        [[previous]]
+                        [[previous-in-correspondence]]
+                        [[next-in-correspondence]]
+                        [[next]]
+                        </ul></pb:template>
+        </model>
+                </elementSpec>
                 <elementSpec ident="publicationStmt" mode="change">
                     <model predicate="$parameters?display='browse'" behaviour="omit"/>
                     <model behaviour="block"/>
                 </elementSpec>
                 <elementSpec ident="signed" mode="change">
                     <model behaviour="block" cssClass="signed"/>
+                </elementSpec>
+
+                <!-- ==============================================================
+                     Attribute vocabularies carrying no processing model of their
+                     own. Closed where this ODD's models branch on the value, so a
+                     typo would silently change the output; suggested ("semi")
+                     where the vocabulary is descriptive and editors may extend it.
+                     ============================================================== -->
+                <elementSpec ident="correspAction" mode="change">
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>The letter-head models select the "sent" action for its date
+                                and place, so the list is closed.</desc>
+                            <valList type="closed" mode="replace">
+                                <valItem ident="sent">
+                                    <desc>Sender, place and date of sending.</desc>
+                                </valItem>
+                                <valItem ident="received">
+                                    <desc>Addressee.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                </elementSpec>
+                <elementSpec ident="ref" mode="change">
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>Navigation between letters, read by the correspContext model
+                                above to build the toolbar. "prev" is accepted alongside
+                                "previous" because the model matches both.</desc>
+                            <valList type="closed" mode="replace">
+                                <valItem ident="previous">
+                                    <desc>Preceding letter in the edition.</desc>
+                                </valItem>
+                                <valItem ident="prev">
+                                    <desc>Deprecated spelling of "previous".</desc>
+                                </valItem>
+                                <valItem ident="next">
+                                    <desc>Following letter in the edition.</desc>
+                                </valItem>
+                                <valItem ident="previous-in-correspondence">
+                                    <desc>Preceding letter between the same two people.</desc>
+                                </valItem>
+                                <valItem ident="next-in-correspondence">
+                                    <desc>Following letter between the same two people.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                </elementSpec>
+                <!-- persName and placeName carry no elementSpec here. In a letter
+                     they are a pointer into a register and nothing else: @key or
+                     @ref, no @type. The main / variant / sort vocabulary belongs
+                     to the register entries, which this schema does not cover. -->
+                <elementSpec ident="bibl" mode="change">
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <desc>A letter cites its previous printing, in sourceDesc. The
+                                other value in the edition, "work", labels an entry in the
+                                register of works and is out of scope here.</desc>
+                            <valList type="semi" mode="replace">
+                                <valItem ident="printed-edition">
+                                    <desc>The printed edition a letter was previously published in.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                </elementSpec>
+                <elementSpec ident="hi" mode="change">
+                    <attList>
+                        <attDef ident="rend" mode="change">
+                            <desc>Rendition of the manuscript's own highlighting. Note that one
+                                instance in the edition carries this value on @ana instead,
+                                which is a pointer attribute and cannot hold it.</desc>
+                            <valList type="semi" mode="replace">
+                                <valItem ident="i">
+                                    <desc>Set in italics.</desc>
+                                </valItem>
+                                <valItem ident="space">
+                                    <desc>Set with additional letter spacing.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                </elementSpec>
+                <elementSpec ident="add" mode="change">
+                    <attList>
+                        <attDef ident="status" mode="change">
+                            <valList type="semi" mode="replace">
+                                <valItem ident="unremarkable">
+                                    <desc>An addition calling for no comment.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
+                </elementSpec>
+                <elementSpec ident="del" mode="change">
+                    <attList>
+                        <attDef ident="type" mode="change">
+                            <valList type="semi" mode="replace">
+                                <valItem ident="overwritten">
+                                    <desc>Deleted by writing over the original text.</desc>
+                                </valItem>
+                            </valList>
+                        </attDef>
+                    </attList>
                 </elementSpec>
             </schemaSpec>
         </body>
