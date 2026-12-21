@@ -60,7 +60,7 @@
         "data": "data",
         "data-default": "",
         "data-exclude": [
-            "doc($config:data-root || '/taxonomy.xml')//tei:text",
+            "(let $taxonomy := $config:data-root || '/taxonomy.xml' return if (doc-available($taxonomy)) then doc($taxonomy)//tei:text else ())",
             "collection($config:register-root)//tei:text"
         ],
         "allowed-xpath": [],
