@@ -211,6 +211,10 @@ function vendorLocalWebcomponents(stagingDir) {
         path.join(nm, '@teipublisher/odd-editor/dist/tei-publisher.js'),
         path.join(stagingDir, 'resources/lib/odd-editor.js')
     );
+    copyFile(
+        path.join(nm, '@teipublisher/odd-editor/dist/tei-index.json'),
+        path.join(stagingDir, 'resources/lib/tei-index.json')
+    );
 
     copyTree(
         path.join(nm, '@teipublisher/pb-components/i18n/common'),

@@ -43,6 +43,11 @@ fs.copyFileSync(
     require.resolve('@teipublisher/odd-editor/tei-publisher.js'),
     'profiles/base10/resources/lib/odd-editor.js'
 );
+// what its Schema view knows about TEI, loaded from beside the script
+fs.copyFileSync(
+    require.resolve('@teipublisher/odd-editor/tei-index.json'),
+    'profiles/base10/resources/lib/tei-index.json'
+);
 
 console.log('Compiling SASS for tei-publisher web components');
 // Compile SASS for tei-publisher web components
