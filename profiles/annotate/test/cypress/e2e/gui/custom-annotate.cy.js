@@ -53,6 +53,16 @@ describe("Annotations", () => {
 			failOnStatusCode: false,
 		});
 
+		// The person lookup also queries the GND at lobid.org, which turns away headless
+		// browsers (bot protection page without CORS headers). Answer its search and
+		// record requests from fixtures so the test does not depend on that service.
+		cy.intercept("GET", "https://lobid.org/gnd/search*", {
+			fixture: "gnd-search.json",
+		}).as("gndSearch");
+		cy.intercept("GET", /^https:\/\/lobid\.org\/gnd\/[^/?]+\.json/, {
+			fixture: "gnd-record.json",
+		}).as("gndRecord");
+
 		cy.visit(
 			"annotate/annotation.xml?template=annotate-tei.html&odd=annotations&view=div",
 		);
