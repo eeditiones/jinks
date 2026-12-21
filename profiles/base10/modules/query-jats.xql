@@ -121,7 +121,14 @@ declare function jats:query-metadata($path as xs:string?, $field as xs:string?, 
     let $options := query:options($sort, ($jats:FIELD_PREFIX || $field, "text")[1])
     let $result :=
         $config:data-default ! (
-            collection(. || "/" || $path)//body[ft:query(., $queryExpr, $options)]
+            (: $path comes from the request: collection() raises FODC0002 on eXist 7
+               if the collection does not exist, where eXist 6 returned nothing :)
+            let $collection := . || "/" || $path
+            return
+                if (xmldb:collection-available($collection)) then
+                    collection($collection)//body[ft:query(., $queryExpr, $options)]
+                else
+                    ()
         )
     return
         query:sort($result, $sort)
