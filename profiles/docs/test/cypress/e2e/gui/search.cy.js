@@ -287,8 +287,12 @@ describe('TEI-Publisher Search Results', () => {
             // Click the link
             cy.wrap($link).click({ force: true })
 
-            // Should navigate to document page
-            cy.url({ timeout: 10000 }).should('include', href.split('?')[0])
+            // Should navigate to the document page. Its URL need not contain the document
+            // path: a page template may rewrite it (urls.template), as tei-lex.html does
+            // for the dictionary, which shows up as /encyclopedia.
+            cy.location('pathname', { timeout: 10000 }).should('not.include', 'search.html')
+            cy.get('pb-document', { timeout: 10000 })
+              .should('have.attr', 'path', href.split('?')[0])
           }
         })
     })
