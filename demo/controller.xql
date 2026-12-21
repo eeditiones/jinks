@@ -12,6 +12,21 @@ import module namespace request="http://exist-db.org/xquery/request";
 import module namespace xdb = "http://exist-db.org/xquery/xmldb";
 
 (: Ask the package repository where TEI Publisher is installed rather than searching the whole repository root :)
+(:~
+ : True if the query string has a parameter that makes eXist's REST server run a query
+ : or return source code. A forward reaches the REST server, a forward to an XQuery
+ : included, so such a request must be answered here. Names are decoded as the servlet
+ : decodes them (%5Fquery is _query). Only the query string is read: reading parameters
+ : via request:get-parameter would consume form-encoded request bodies.
+ :)
+declare function local:has-rest-param() as xs:boolean {
+    some $param in tokenize(request:get-query-string(), "&amp;")
+    satisfies (
+        let $name := substring-before($param || "=", "=")
+        return try { xmldb:decode($name) } catch * { $name }
+    ) = ("_query", "_xpath", "_xsl", "_source")
+};
+
 declare function local:get-tp() {
     let $name := "https://e-editiones.org/apps/tei-publisher"
     return
@@ -23,8 +38,12 @@ declare function local:get-tp() {
 
 let $query := request:get-parameter("q", ())
 return
+    if (local:has-rest-param()) then (
+        response:set-status-code(400),
+        <error>Invalid request: REST server parameters are not allowed</error>
+    )
 	(: redirect webapp root to index.xml :)
-    if ($exist:path eq '') then
+    else if ($exist:path eq '') then
 	   <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
 	     <redirect url="{concat(request:get-uri(), '/')}"/>
 	   </dispatch>
