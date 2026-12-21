@@ -33,7 +33,7 @@ declare function static:preload-view($context as map(*), $config as map(*)) {
 
 declare %private function static:preload-view-next($context as map(*), $config as map(*), $root as xs:string?, 
     $outputPath as xs:string, $counter as xs:integer) {
-    let $json := static:load-part($context, $config?path, map:merge((map { "root": $root }, $config)))
+    let $json := static:load-part($context, $config?path, map:merge((map { "root": $root }, $config), map { "duplicates": "use-last" }))
     let $outputFile := $config?id || "-" || $counter || ".json"
     let $stored := xmldb:store(
         $outputPath, 
@@ -55,7 +55,7 @@ declare function static:save-index($path as xs:string, $entries as map(*)*) {
             parse-json(util:binary-doc($path))
         else
             ()
-    let $newMap := map:merge(($oldMap, $entries))
+    let $newMap := map:merge(($oldMap, $entries), map { "duplicates": "use-last" })
     return
         xmldb:store(
             path:parent($path), 
@@ -102,11 +102,11 @@ declare %private function static:next-page($context as map(*), $parts as array(m
                     "user.static": true()
                 },
                 $part
-            ))
+            ), map { "duplicates": "use-last" })
         )
         return
             map:entry(head(($part?id, "default")), $data)
-    ))
+    ), map { "duplicates": "use-last" })
     let $templateContent := cpy:resource-as-string($context, $template)?content
     let $output :=
         tmpl:process(
@@ -119,7 +119,7 @@ declare %private function static:next-page($context as map(*), $parts as array(m
                     },
                     "parts": $json
                 }
-            )),
+            ), map { "duplicates": "use-last" }),
             map {
                 "plainText": false(),
                 "resolver": cpy:resource-as-string($context, ?)
@@ -157,7 +157,7 @@ declare %private function static:load-part($context as map(*), $path as xs:strin
         for $param in map:keys($params)[not(. = ('path', 'id'))]
         return
             map:entry($param, $params($param))
-    ))
+    ), map { "duplicates": "use-last" })
     let $urlParams := static:params-to-query($mergedParams)
     let $request := 
         <http:request method="GET" 
@@ -176,9 +176,9 @@ declare %private function static:load-part($context as map(*), $path as xs:strin
                     "path": $path,
                     "key": static:compute-key($mergedParams)
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             return
-                map:merge(($parsed, map { "key": static:compute-key($mergedParams) }))
+                map:merge(($parsed, map { "key": static:compute-key($mergedParams) }), map { "duplicates": "use-last" })
         else
             error($static:ERROR_PART_LOAD_FAILED, $response[1]/@status)
 };
@@ -329,9 +329,9 @@ declare function static:split($context as map(*), $chunks as map(*)*, $template 
                                     return
                                         parse-xml-fragment($content)
                             }
-                        ))
+                        ), map { "duplicates": "use-last" })
                 }
-            )),
+            ), map { "duplicates": "use-last" }),
             map {
                 "plainText": false(),
                 "resolver": cpy:resource-as-string($context, ?)
@@ -467,7 +467,7 @@ declare function static:fix-links($context as map(*)) {
             for $node in collection($context?target)/html//@id
             return
                 map:entry($node, $context?context-path || "/" || document-uri(root($node)) => substring-after($base || "/"))
-        )
+        , map { "duplicates": "use-last" })
     for $doc in collection($context?target)
     let $modified := static:fix-links($doc, $targets)
     return
@@ -501,13 +501,13 @@ declare function static:prepare($jsonConfig as map(*)) {
                 "templating": map:merge((
                     $jsonConfig?templating,
                     map:entry("use", $jsonConfig?static?templating?use)
-                )),
+                ), map { "duplicates": "use-last" }),
                 "defaults": map:merge((
                     $jsonConfig?defaults,
                     map:entry("browse", "")
-                ))
+                ), map { "duplicates": "use-last" })
             }
-        ))
+        ), map { "duplicates": "use-last" })
     let $_ := (
         if (xmldb:collection-available($context?target)) then path:rmcol($context, $context?target) else (),
         path:mkcol($context, $context?target)
@@ -551,7 +551,7 @@ declare %private function static:generate-collections-from-config($context as ma
                 map {
                     "table-of-contents": $toc
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             let $docName := path:basename($doc?path)
             return (
                 static:paginate(
@@ -559,7 +559,7 @@ declare %private function static:generate-collections-from-config($context as ma
                     array {
                         for $part in $config?paginate?parts?*
                         return
-                            map:merge(($part, map:entry("path", $doc?path)))
+                            map:merge(($part, map:entry("path", $doc?path)), map { "duplicates": "use-last" })
                     },
                     $config?paginate?template,
                     function($context as map(*), $n as xs:int) {
@@ -578,7 +578,7 @@ declare %private function static:generate-collections-from-config($context as ma
 declare function static:generate-from-config($context as map(*)) {
     static:generate-collections-from-config($context),
     cpy:copy-collection(
-        map:merge(($context, map { "template-suffix": "\.tps", "ignoreImports": false() })), 
+        map:merge(($context, map { "template-suffix": "\.tps", "ignoreImports": false() }), map { "duplicates": "use-last" }), 
         "static", 
         ""
     ),
@@ -611,8 +611,8 @@ declare function static:copy($context as map(*)) {
 
 declare function static:fetch($context as map(*), $collectionConfig as map(*), $doc as map(*)) {
     for $fetch in $collectionConfig?fetch?*
-    let $url := static:expand-parameter($fetch?url, map:merge(($context, map:entry("doc", $doc))))
-    let $target := static:expand-parameter($fetch?target, map:merge(($context, map:entry("doc", $doc))))
+    let $url := static:expand-parameter($fetch?url, map:merge(($context, map:entry("doc", $doc)), map { "duplicates": "use-last" }))
+    let $target := static:expand-parameter($fetch?target, map:merge(($context, map:entry("doc", $doc)), map { "duplicates": "use-last" }))
     let $log := util:log("INFO", ("<static> Fetching ", $url, " to ", $target))
     return
         static:load($context, $url, $target)

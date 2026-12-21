@@ -132,7 +132,7 @@ declare function iiif:manifest($request as map(*)) {
                 ]
             },
             iiifc:metadata($doc, $id)
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~
@@ -144,5 +144,5 @@ declare function iiif:facsimiles ($request as map(*)) {
     let $milestones := iiifc:milestones($document)
     let $entries := for $milestone in $milestones
       return map:entry(($milestone/@facs, $milestone/@url)[1], $iiifc:IMAGE_API_BASE || iiifc:milestone-id($milestone))
-    return map:merge($entries)
+    return map:merge($entries, map { "duplicates": "use-last" })
 };

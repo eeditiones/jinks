@@ -454,7 +454,7 @@ declare function config:default-config($docUri as xs:string?) {
             config:collection-config((), ())
     return
         if (exists($collectionConfig)) then
-            map:merge(($defaultConfig, $collectionConfig))
+            map:merge(($defaultConfig, $collectionConfig), map { "duplicates": "use-last" })
         else
             $defaultConfig
 };

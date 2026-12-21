@@ -129,7 +129,7 @@ declare function dts:collection($request as map(*)) {
                     ()
                 else
                     dts:pagination-info($collectionInfo, $request?parameters?page, $childMembers?total)
-            ))
+            ), map { "duplicates": "use-last" })
         else if ($id and contains($id, "/")) then
             (: Resource ID: look up parent collection and return the Resource representation :)
             let $collId := substring-before($id, "/")
@@ -179,7 +179,7 @@ declare function dts:collection($request as map(*)) {
                             map { "member": array { dts:as-collection-member($coll) } }
                         else
                             ()
-                    ))
+                    ), map { "duplicates": "use-last" })
         else
             error($errors:NOT_FOUND, "Collection not found: " || ($id, "(root)")[1])
 };
@@ -207,7 +207,7 @@ declare %private function dts:as-collection-member($info as map(*)?) as map(*)* 
                     "collection": dts:base-path() || "/collection?id=" || encode-for-uri($info?id) || "{&amp;page,nav}"
                 },
                 (if (exists($info?dublinCore)) then map { "dublinCore": $info?dublinCore } else ())
-            ))
+            ), map { "duplicates": "use-last" })
 };
 
 declare %private function dts:pagination-info($collectionInfo as map(*), $page as xs:int, $count as xs:int) {
@@ -227,7 +227,7 @@ declare %private function dts:pagination-info($collectionInfo as map(*), $page a
                     if ($page < ceiling($count div $dts-config:page-size)) then
                         map:entry("next", dts:base-path() || "/collection?id=" || $collectionInfo?id || "&amp;page=" || ($page + 1))
                     else ()
-                ))
+                ), map { "duplicates": "use-last" })
         }
     else ()
 };
@@ -259,7 +259,7 @@ declare %private function dts:get-members($collectionInfo as map(*), $page as xs
                                 "collection": dts:base-path() || "/collection?id=" || $resource?id || "{&amp;page,nav}"
                             },
                             (if (exists($resource?dublinCore)) then map { "dublinCore": $resource?dublinCore } else ())
-                        ))
+                        ), map { "duplicates": "use-last" })
         }
     else
         let $collectionPath :=
@@ -299,7 +299,7 @@ declare %private function dts:get-members($collectionInfo as map(*), $page as xs
                                 }
                             },
                             dts:metadata($resource)
-                        ))
+                        ), map { "duplicates": "use-last" })
             }
 };
 
@@ -475,15 +475,15 @@ declare function dts:navigation($request as map(*)) {
                                                         }
                                                     },
                                                     dts:metadata($text)
-                                                )),
+                                                ), map { "duplicates": "use-last" }),
                                             "member": $member
                                         },
                                         map:merge((
                                             (if (exists($ref)) then map { "ref": $ref-unit } else ()),
                                             (if (exists($start)) then map { "start": dts:ref-citable-unit($doc, $start, $config?odd) } else ()),
                                             (if (exists($end)) then map { "end": dts:ref-citable-unit($doc, $end, $config?odd) } else ())
-                                        ))
-                                    ))
+                                        ), map { "duplicates": "use-last" })
+                                    ), map { "duplicates": "use-last" })
                                 )
 };
 
@@ -722,7 +722,7 @@ declare %private function dts:cite-structure($roots as element()*) {
             (if (exists($root/tei:div)) then
                 map { "citeStructure": array { dts:cite-structure($root/tei:div) } }
             else ())
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 declare %private function dts:navigation-tree($roots as element()*, $odd as xs:string, $down as xs:int, $level as xs:int) {

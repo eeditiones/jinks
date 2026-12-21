@@ -469,7 +469,7 @@ declare function nlp:convert($entities as array(*), $offsets as map(*)*, $doc as
         (: If an ancestor is found which also matches the required type, use it instead :)
         let $insertPoint :=
             if ($ancestor) then
-                map:merge(($insertPoint, map { "node": $ancestor }))
+                map:merge(($insertPoint, map { "node": $ancestor }), map { "duplicates": "use-last" })
             else
                 $insertPoint
         let $existingType := if ($insertPoint?node) then anno-config:entity-type($insertPoint?node) else ()

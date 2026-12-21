@@ -44,7 +44,7 @@ declare function vapi:load-config-json($request as map(*)?) {
                 "request": $request,
                 "context-path": $config:context-path
             }
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~
@@ -110,7 +110,7 @@ declare function vapi:view($request as map(*)) {
                     "template": $templateName,
                     "media": if (map:contains($config, 'media')) then $config?media else ()
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             return
                 tmpl:process($templateContent, $model, map {
                     "plainText": false(),
@@ -150,7 +150,7 @@ declare function vapi:handle-error($error) {
             }
         else
             ()
-    ))
+    ), map { "duplicates": "use-last" })
     let $html :=
         tmpl:process($template, $model, map {
             "plainText": false(),
@@ -214,8 +214,8 @@ declare function vapi:html($request as map(*), $extConfig as map(*)?) {
             "context-path": $config:context-path
         },
         $extConfig
-    ))
-    let $context := map:merge(($config, vapi:load-context-data($config, $frontmatter)))
+    ), map { "duplicates": "use-last" })
+    let $context := map:merge(($config, vapi:load-context-data($config, $frontmatter)), map { "duplicates": "use-last" })
     return
         tmpl:process($template, $context, map {
             "plainText": false(),
@@ -278,7 +278,7 @@ declare function vapi:text($request as map(*)) {
         map {
             "context-path": $config:context-path
         }
-    ))
+    ), map { "duplicates": "use-last" })
     return
         tmpl:process($template, $config, map {
             "plainText": false(),

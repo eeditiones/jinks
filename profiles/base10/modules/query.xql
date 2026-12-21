@@ -97,13 +97,13 @@ declare function query:options($sortBy as xs:string*, $field as xs:string?) {
                         map {
                             "date": query:parse-date([], tokenize($dates, ';'))
                         }
-                ))
+                ), map { "duplicates": "use-last" })
         },
         if ($sortBy) then
             map { "fields": ($sortBy, $config:default-fields, $field) }
         else
             map { "fields": ($config:default-fields, $field) }
-    ))
+    ), map { "duplicates": "use-last" })
 };
 
 declare %private function query:parse-date($array as array(*), $dates as xs:string*) {

@@ -18,7 +18,7 @@ declare
 function teip:after-write($context as map(*), $target as xs:string) {
     let $palette := concat("resources/css/palette-", ($context?theme?colors?palette, "neutral")[1], ".css")
     let $component-styles := if ($context?theme?components?styles) then $context?theme?components?styles else ()
-    let $context-with-target := map:merge(($context, map:entry("source", $target)))
+    let $context-with-target := map:merge(($context, map:entry("source", $target)), map { "duplicates": "use-last" })
 
     let $theme-bundle :=
         if ($context?production) then (

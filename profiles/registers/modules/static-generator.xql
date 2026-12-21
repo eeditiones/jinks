@@ -36,7 +36,7 @@ declare %private function sg:people($context as map(*)) {
         let $_ := util:log("INFO", ("Processing person: ", $person?id))
         return
             static:paginate(
-                map:merge(($context, map:entry("person", $person))),
+                map:merge(($context, map:entry("person", $person)), map { "duplicates": "use-last" }),
                 [
                     map {
                         "odd": "serafin.odd",
@@ -70,7 +70,7 @@ declare %private function sg:places($context as map(*)) {
             }
         return
             static:split(
-                map:merge(($context, map:entry("geodata", $places))), 
+                map:merge(($context, map:entry("geodata", $places)), map { "duplicates": "use-last" }), 
                 $grouped, 
                 "static/templates/places.html", 
                 function($context as map(*), $page) {
@@ -81,7 +81,7 @@ declare %private function sg:places($context as map(*)) {
         let $_ := util:log("INFO", ("Processing place: ", $place?id))
         return
             static:paginate(
-                map:merge(($context, map:entry("place", $place))),
+                map:merge(($context, map:entry("place", $place)), map { "duplicates": "use-last" }),
                 [
                     map {
                         "odd": "serafin.odd",

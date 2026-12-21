@@ -36,7 +36,7 @@ declare function browse:document-options($doc as element()) {
             "relpath": config:get-identifier($doc),
             "odd": head(($config?odd, $config:default-odd))
         }
-    ))
+    ), map { "duplicates": "use-last" })
 };
 
 declare function browse:header($context as map(*), $doc as element()) {

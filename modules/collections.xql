@@ -100,7 +100,7 @@ declare function coll:list($collection as xs:string, $filter as xs:string?, $sta
                         map { "mime": xmldb:get-mime-type(xs:anyURI($path)) }
                     else
                         ()
-                ))
+                ), map { "duplicates": "use-last" })
         )
     return
         map {

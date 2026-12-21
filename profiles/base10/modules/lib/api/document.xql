@@ -501,7 +501,7 @@ declare %private function dapi:work2epub($request as map(*), $id as xs:string, $
         'imagesCollection': $imagesCollection,
         'skipTitle': $request?parameters?skip-title,
         'coverImage': $coverImage
-    }))
+    }), map { "duplicates": "use-last" })
     let $odd := head(($request?parameters?odd, $config:default-odd))
     let $oddName := replace($odd, "^([^/\.]+).*$", "$1")
     let $cssDefault := util:binary-to-string(util:binary-doc($config:output-root || "/" || $oddName || ".css"))
@@ -558,7 +558,7 @@ declare function dapi:get-fragment($request as map(*), $docs as node()*, $path a
                             ()
             return
                 map {
-                    "config": map:merge(($config, map { "context": $context })),
+                    "config": map:merge(($config, map { "context": $context }), map { "duplicates": "use-last" }),
                     "odd": $config?odd,
                     "view": $config?view,
                     "data": $data
@@ -587,7 +587,7 @@ declare function dapi:get-fragment($request as map(*), $docs as node()*, $path a
                 map:merge((
                     request:get-parameter-names()[starts-with(., 'user')] ! map { substring-after(., 'user.'): request:get-parameter(., ()) },
                     map { "webcomponents": 7 }
-                ))
+                ), map { "duplicates": "use-last" })
             let $mapped :=
                 if ($request?parameters?map) then
                     let $mapFun := function-lookup(xs:QName("mapping:" || $request?parameters?map), 2)

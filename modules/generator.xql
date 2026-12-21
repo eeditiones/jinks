@@ -112,7 +112,7 @@ declare function generator:process($settings as map(*)?, $config as map(*)?) {
                     "_noDeploy": map:contains($config, "profiles") or $settings?dry,
                     "_lastModified": $settings?last-modified
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             return
                 generator:write($adjContext, generator:profile-path($profileName), $config)
         else
@@ -192,7 +192,7 @@ declare %private function generator:call-prepare($collection as xs:string, $base
     let $prepFunc := generator:find-callback($collection, "prepare")
     return
         if (exists($prepFunc)) then
-            map:merge(($baseConfig, ($prepFunc?2)($baseConfig)))
+            map:merge(($baseConfig, ($prepFunc?2)($baseConfig)), map { "duplicates": "use-last" })
         else
             $baseConfig
 };
@@ -226,7 +226,7 @@ declare function generator:after-write($context as map(*), $result as map(*)*, $
                         substring-after($targetCollection, repo:get-root()),
                     "target": $targetCollection
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             return
                 ($func?2)($adjContext, $targetCollection)
         else
@@ -302,11 +302,11 @@ declare %private function generator:config($settings as map(*)?, $userConfig as 
                 "_dry": $settings?dry,
                 "template-suffix": "\.tpl"
             })
-        )
+        , map { "duplicates": "use-last" })
     return
         map:merge(($config, map { 
             "skip": array { distinct-values(($config?skip?*, "setup.xql", if ($config?type = "bootstrap") then () else "config.json")) }
-        }))
+        }), map { "duplicates": "use-last" })
 };
 
 (:~
@@ -342,16 +342,16 @@ declare %private function generator:extends($config as map(*), $profile as xs:st
                         "profile-versions": map:merge((
                             $recursiveVersions,
                             map { $extProfile: $profileVersion }
-                        )),
+                        ), map { "duplicates": "use-last" }),
                         "profile-changes": map:merge((
                             $recursiveChanges,
                             if (exists($profileChanges)) then
                                 map { $extProfile: $profileChanges }
                             else
                                 ()
-                        ))
+                        ), map { "duplicates": "use-last" })
                     }
-                ))
+                ), map { "duplicates": "use-last" })
         return
             tmpl:merge-deep((
                 $extendedConfig,
@@ -366,7 +366,7 @@ declare %private function generator:extends($config as map(*), $profile as xs:st
             map {
                 "profiles": array { $config?profiles?*, $profile }
             }
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~
@@ -461,14 +461,14 @@ declare %private function generator:save-config($context as map(*), $appConfig a
         let $storeConfig := map:merge((
             (: map:entry("profiles", $context?profiles), :)
             $appConfig
-        ))
+        ), map { "duplicates": "use-last" })
         let $versionsConfig := map:merge((
             map { "jinks": $generator:JINKS_VERSION },
             if (exists($context?profile-versions)) then
                 map { "profiles": $context?profile-versions }
             else
                 ()
-        ))
+        ), map { "duplicates": "use-last" })
         return (
             xmldb:store($context?target, "config.json", serialize($storeConfig, map { "method": "json", "indent": true()}))[2],
             xmldb:store($context?target, ".jinks-versions.json", serialize($versionsConfig, map { "method": "json", "indent": true()}))[2],

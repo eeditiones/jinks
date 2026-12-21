@@ -218,9 +218,9 @@ declare %private function page:static-part-file($index as map(*), $context as ma
     let $root := normalize-space(page:parameter($context, 'root'))
     let $keys := (
         if ($id) then
-            page:static-key(map:merge(($baseParams, map { "id": $id })))
+            page:static-key(map:merge(($baseParams, map { "id": $id }), map { "duplicates": "use-last" }))
         else if ($root) then
-            page:static-key(map:merge(($baseParams, map { "root": $root })))
+            page:static-key(map:merge(($baseParams, map { "root": $root }), map { "duplicates": "use-last" }))
         else
             (),
         page:static-key($baseParams)
@@ -257,7 +257,7 @@ declare %private function page:static-base-params($context as map(*), $xpath as 
             },
             if (normalize-space($xpath)) then map { "xpath": $xpath } else (),
             if ($map) then map { "map": $map } else ()
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~ Sorted query-string key, same algorithm as pb-view createKey / static:compute-key. :)
@@ -337,7 +337,7 @@ declare %private function page:content-dynamic($context as map(*), $xpath as xs:
                     pages:get-content($xml?config, $xml?data)
             let $nodeId := util:node-id($xml?data[1])
             let $rendered := page:unwrap-body(
-                pages:process-content($content, $xml?data, $xml?config, map:merge((map { "webcomponents": 7 }, page:url-parameters(), $params)), ())
+                pages:process-content($content, $xml?data, $xml?config, map:merge((map { "webcomponents": 7 }, page:url-parameters(), $params), map { "duplicates": "use-last" }), ())
             )
             (: process-content collects footnotes into a sibling <div class="footnotes">
              : (wrapping everything in a content div). Split it out so the markup
@@ -492,7 +492,7 @@ declare function page:transform($nodes as node()*, $parameters as map(*)?, $odd 
             "context-path": $config:context-path, 
             "root": head(($parameters?root, $node))
         }
-    ))
+    ), map { "duplicates": "use-last" })
     return
         pages:process-content(
             $mapped,

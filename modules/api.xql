@@ -207,7 +207,7 @@ declare function api:profiles() {
             map:merge((
                 $config,
                 map { "path": $collection }
-            )),
+            ), map { "duplicates": "use-last" }),
     for $collection in xmldb:get-child-collections(repo:get-root())
     let $repoConfigPath := repo:get-root() || "/" || $collection || "/config.json"
     where util:binary-doc-available($repoConfigPath)
@@ -225,7 +225,7 @@ declare function api:profiles() {
             map:merge((
                 $config,
                 map { "path": $collection }
-            ))
+            ), map { "duplicates": "use-last" })
         else
             (),
     let $internal := xmldb:get-child-collections($config:app-root || "/profiles")
@@ -248,7 +248,7 @@ declare function api:profiles() {
         map:merge((
             $config,
             map { "path": $collection }
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 declare function api:page($request as map(*)) {
@@ -439,7 +439,7 @@ declare %private function api:collections($root as xs:string, $child as xs:strin
                         map { "children": api:sub-collections($root, $children, $user) }
                     else
                         map {}
-                ))
+                ), map { "duplicates": "use-last" })
             else
                 ()
     else

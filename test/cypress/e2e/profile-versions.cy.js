@@ -60,7 +60,7 @@ describe('profile version tracking', () => {
       cy.existQuery(
         `let $c := json-doc('/db/apps/${testAppAbbrev}/.jinks-versions.json') ` +
         `return xmldb:store('/db/apps/${testAppAbbrev}', '.jinks-versions.json', ` +
-        `serialize(map:merge(($c, map { 'profiles': map { 'upload': '0.0.1' } })), map { 'method': 'json' }))`
+        `serialize(map:put($c, 'profiles', map { 'upload': '0.0.1' }), map { 'method': 'json' }))`
       )
 
       // Step 3: UI update should show breaking-changes dialog (0.0.1 → 1.0.0)
