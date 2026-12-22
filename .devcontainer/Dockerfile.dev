@@ -1,7 +1,7 @@
 # Java 8 (eXist-db compatible). Bookworm = Debian 12, supported to June 2028; bullseye to Aug 2026.
 FROM mcr.microsoft.com/devcontainers/java:8-bookworm
 
-ARG EXIST_VERSION=6.4.0
+ARG EXIST_VERSION=6.4.2
 ARG PUBLISHER_LIB_VERSION=6.1.1
 ARG JINKS_TEMPLATES_VERSION=1.4.1
 ARG ROUTER_VERSION=2.1.4
@@ -61,11 +61,13 @@ RUN if [ "${INSTALL_NER}" = "true" ]; then \
     && python3 -m spacy download en_core_web_sm; \
     fi
 
-# Download and install eXist-db
+# Download and install eXist-db. Since 6.4.2 it ships the XSL-FO module commented out:
+# jinks and its apps need it for PDF output, so it is enabled again
 RUN curl -L -o exist-distribution-${EXIST_VERSION}-unix.tar.bz2 https://github.com/eXist-db/exist/releases/download/eXist-${EXIST_VERSION}/exist-distribution-${EXIST_VERSION}-unix.tar.bz2 \
     && tar xfj exist-distribution-${EXIST_VERSION}-unix.tar.bz2 -C /usr/local \
     && rm exist-distribution-${EXIST_VERSION}-unix.tar.bz2 \
-    && mv /usr/local/exist-distribution-${EXIST_VERSION} /usr/local/exist
+    && mv /usr/local/exist-distribution-${EXIST_VERSION} /usr/local/exist \
+    && perl -0pi -e 's{<!--\s*(<module uri="http://exist-db.org/xquery/xslfo"\s.*?</module>)\s*-->}{$1}s' /usr/local/exist/etc/conf.xml
 
 # If tei-publisher-lib version is "master", build it. Otherwise download the specified version.
 RUN if [ "${PUBLISHER_LIB_VERSION}" = "master" ]; then \

@@ -60,11 +60,13 @@ RUN if [ "${INSTALL_NER}" = "true" ]; then \
     && python3 -m spacy download en_core_web_sm; \
     fi
 
-# Download and install eXist-db
+# Download and install eXist-db. Since 6.4.2 it ships the XSL-FO module commented out:
+# jinks and its apps need it for PDF output, so it is enabled again
 RUN curl -L -o exist-distribution-${EXIST_VERSION}-unix.tar.bz2 https://github.com/eXist-db/exist/releases/download/eXist-${EXIST_VERSION}/exist-distribution-${EXIST_VERSION}-unix.tar.bz2 \
     && tar xfj exist-distribution-${EXIST_VERSION}-unix.tar.bz2 -C /usr/local \
     && rm exist-distribution-${EXIST_VERSION}-unix.tar.bz2 \
-    && mv /usr/local/exist-distribution-${EXIST_VERSION} /usr/local/exist
+    && mv /usr/local/exist-distribution-${EXIST_VERSION} /usr/local/exist \
+    && perl -0pi -e 's{<!--\s*(<module uri="http://exist-db.org/xquery/xslfo"\s.*?</module>)\s*-->}{$1}s' /usr/local/exist/etc/conf.xml
 
 # Build jinks-templates
 RUN git clone https://github.com/eeditiones/jinks-templates.git \

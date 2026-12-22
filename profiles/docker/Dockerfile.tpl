@@ -83,9 +83,13 @@ COPY --from=exist_conf /exist/etc/conf.xml conf.xml
 COPY --from=exist_conf /exist/etc/webapp/WEB-INF/web.xml web.xml
 ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/conf-transform.xsl conf-transform.xsl
 ADD https://raw.githubusercontent.com/Jinntec/tp-app-base/main/xslt/web-transform.xsl web-transform.xsl
+# Since 6.4.2, eXist ships the XSL-FO module commented out: jinks and its apps need it for PDF output
 RUN set -eu; \
     xsltproc conf-transform.xsl conf.xml > conf_prod.xml; \
     xsltproc web-transform.xsl web.xml > web_prod.xml; \
+    perl -0pi -e 's{<!--\s*(<module uri="http://exist-db.org/xquery/xslfo"\s.*?</module>)\s*-->}{$1}s' conf_prod.xml; \
+    perl -0ne 's/<!--.*?-->//gs; exit(m{<module uri="http://exist-db.org/xquery/xslfo"} ? 0 : 1)' conf_prod.xml \
+        || { echo "xslfo module is not enabled" >&2; exit 1; }; \
     for p in xquery-submission xupdate-submission; do \
         grep -A1 "<param-name>$p</param-name>" web_prod.xml | grep -q '>disabled<' \
             || { echo "$p is not disabled" >&2; exit 1; }; \
