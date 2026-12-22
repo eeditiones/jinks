@@ -7,7 +7,12 @@
     "version": "10.0.0",
     "order": 103,
     "defaults": {
-        "data-default": ""
+        "data-default": "",
+        "allowed-xpath": [
+            "//text[@type='source']",
+            "//teiHeader",
+            "//div[@type='original']"
+        ]
     },
     "data": {
         "landing": "landing/home.xml"
