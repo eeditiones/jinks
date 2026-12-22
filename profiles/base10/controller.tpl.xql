@@ -48,7 +48,34 @@ declare function local:has-parent-segment() as xs:boolean {
             satisfies matches($decode(substring-after($param, "=")), "(^|/)\.\.(/|$)"))
 };
 
-if (local:has-parent-segment()) then
+(:~
+ : True if the query string has a parameter that makes eXist's REST server run a query
+ : or return source code. Every forward below reaches the REST server, a forward to an
+ : XQuery included, so such a request must be answered here. Names are decoded as the
+ : servlet decodes them (%5Fquery is _query). Only the query string is read: reading
+ : parameters via request:get-parameter would consume form-encoded request bodies.
+ :)
+declare function local:has-rest-param() as xs:boolean {
+    some $param in tokenize(request:get-query-string(), "&amp;")
+    satisfies (
+        let $name := substring-before($param || "=", "=")
+        return try { xmldb:decode($name) } catch * { $name }
+    ) = ("_query", "_xpath", "_xsl", "_source")
+};
+
+(:~
+ : Requests forwarded to a stored resource are limited to these methods: eXist's REST
+ : server runs a query posted to a resource as form data or as an XML query document.
+ : Other methods go to the API router.
+ :)
+declare variable $local:resource-methods := ("GET", "HEAD", "OPTIONS");
+
+if (local:has-rest-param()) then (
+    response:set-status-code(400),
+    <error>Invalid request: REST server parameters are not allowed</error>
+)
+
+else if (local:has-parent-segment()) then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <forward url="{$exist:controller}/modules/lib/bad-request.xql"/>
     </dispatch>
@@ -65,16 +92,17 @@ else if ($exist:path eq "/") then
     </dispatch>
 
 (: static HTML page for API documentation should be served directly to make sure it is always accessible :)
-else if ($exist:path eq '/api.html') then
+else if ($exist:path eq '/api.html' and request:get-method() = $local:resource-methods) then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <forward url="{$exist:controller}/templates/api.html"/>
     </dispatch>
     
 (: static resources from the resources, transform, templates, data-static, static or odd subdirectories are directly returned :)
-else if (matches($exist:path, "^.*/(resources|transform|templates|static|[[$context?defaults?data-static]])/.*$")
+else if ((matches($exist:path, "^.*/(resources|transform|templates|static|[[$context?defaults?data-static]])/.*$")
     or matches($exist:path, "^.*/odd/.*\.css$")
     or $exist:path eq '/robots.txt'
-    or matches($exist:path, "^.*/modules/.*\.json$")) then
+    or matches($exist:path, "^.*/modules/.*\.json$"))
+    and request:get-method() = $local:resource-methods) then
     let $dir := replace($exist:path, "^.*/(resources|transform|modules|templates|static|[[$context?defaults?data-static]]|odd)/.*$", "$1")
     return
         <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
@@ -97,6 +125,7 @@ else if (matches($exist:path, "^.*/(resources|transform|templates|static|[[$cont
 else if (
     matches($exist:resource, "\.(png|jpg|jpeg|gif|tif|tiff|txt|mei)$", "s")
     and not(matches($exist:path, "^/+api/+"))
+    and request:get-method() = $local:resource-methods
 ) then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <forward url="{$exist:controller}/data/{$exist:path}"/>
