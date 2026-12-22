@@ -703,7 +703,10 @@ declare %private function dapi:apply-xpath($request as map(*), $data as node()) 
     return
         if ($xpath = "") then
             $data
-        else if (matches($xpath, "^/id\('[\i-[:]][\c-[:]]*'\)$")) then
+        (: NCName check via cast: eXist 7 rejects the regex [\i-[:]][\c-[:]]*
+           because it misreads "[:" as a POSIX character class :)
+        else if (matches($xpath, "^/id\('[^']+'\)$")
+            and replace($xpath, "^/id\('(.*)'\)$", "$1") castable as xs:NCName) then
             $data/id(replace($xpath, "^/id\('(.*)'\)$", "$1"))
         else if ($xpath = $config:allowed-xpath ! normalize-space(.)) then
             let $namespace := namespace-uri-from-QName(node-name(root($data)/*))
