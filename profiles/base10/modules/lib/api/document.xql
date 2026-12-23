@@ -13,7 +13,6 @@ import module namespace nav="http://www.tei-c.org/tei-simple/navigation" at "../
 import module namespace query="http://www.tei-c.org/tei-simple/query" at "../../query.xql";
 import module namespace mapping="http://www.tei-c.org/tei-simple/components/map" at "../../map.xql";
 import module namespace process="http://exist-db.org/xquery/process" at "java:org.exist.xquery.modules.process.ProcessModule";
-import module namespace xslfo="http://exist-db.org/xquery/xslfo" at "java:org.exist.xquery.modules.xslfo.XSLFOModule";
 import module namespace epub="http://exist-db.org/xquery/epub" at "../epub.xql";
 import module namespace docx="http://existsolutions.com/teipublisher/docx";
 import module namespace cutil="http://teipublisher.com/api/cache" at "caching.xql";
@@ -23,6 +22,24 @@ declare namespace tei="http://www.tei-c.org/ns/1.0";
 declare variable $dapi:CACHE := true();
 
 declare variable $dapi:CACHE_COLLECTION := $config:app-root || "/cache";
+
+(:~
+ : The render function of the XSL-FO module, or the empty sequence if the module is
+ : not enabled in conf.xml (eXist 6.4.2 ships it disabled). The module is imported at
+ : runtime, so this module still compiles without it and only the PDF export fails.
+ :)
+declare %private function dapi:xslfo-render() as function(*)? {
+    try {
+        util:import-module(
+            xs:anyURI("http://exist-db.org/xquery/xslfo"),
+            "xslfo",
+            xs:anyURI("java:org.exist.xquery.modules.xslfo.XSLFOModule")
+        ),
+        function-lookup(QName("http://exist-db.org/xquery/xslfo", "render"), 4)
+    } catch * {
+        ()
+    }
+};
 
 declare function dapi:metadata($request as map(*)) {
     let $doc := xmldb:decode($request?parameters?id)
@@ -421,7 +438,21 @@ declare function dapi:pdf($request as map(*)) {
                         if ($request?parameters?source) then
                             router:response(200, "application/xml", $fo)
                         else
-                            let $output := xslfo:render($fo, "application/pdf", (), $config:fop-config)
+                            let $render := dapi:xslfo-render()
+                            let $output :=
+                                if (exists($render)) then
+                                    try {
+                                        $render($fo, "application/pdf", (), $config:fop-config)
+                                    } catch * {
+                                        (: e.g. an image given by an http(s) URL :)
+                                        if (config:is-network-denied($err:description)) then
+                                            config:network-denied("a resource the PDF refers to by URL, e.g. an image")
+                                        else
+                                            error($err:code, $err:description, $err:value)
+                                    }
+                                else
+                                    error($errors:NOT_IMPLEMENTED, "PDF output via XSL-FO is not available: " ||
+                                        "the XSL-FO module (org.exist.xquery.modules.xslfo.XSLFOModule) is not enabled in eXist's conf.xml")
                             return
                                 typeswitch($output)
                                     case xs:base64Binary return
