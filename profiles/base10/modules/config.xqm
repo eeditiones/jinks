@@ -593,6 +593,56 @@ declare function config:expath-descriptor() as element(expath:package) {
     $config:expath-descriptor
 };
 
+(:~
+ : True if an error description says that eXist refused to let the current user access the
+ : network. Since 6.4.2, eXist only allows members of the dba group, or of the group named by
+ : network-access-group in conf.xml, to make the server connect to a URL.
+ :)
+declare function config:is-network-denied($description as xs:string?) as xs:boolean {
+    contains($description, "Permission denied: network access")
+};
+
+(:~
+ : Raise a 403 error explaining why the server may not connect to $url and what to do about it.
+ :)
+declare function config:network-denied($url as xs:string?) {
+    let $user := (sm:id()//sm:effective/sm:username, sm:id()//sm:real/sm:username)[1]/string()
+    return
+        error($errors:FORBIDDEN,
+            "The server is not allowed to connect to " || ($url, "an external resource")[1] ||
+            " on behalf of user '" || $user || "'. " ||
+            "Since eXist-db 6.4.2, only members of the dba group, or of the group named by the " ||
+            "network-access-group attribute of the xquery element in eXist's etc/conf.xml, may let the " ||
+            "server access the network. " ||
+            (if ($user = "guest") then "Please log in first. " else ()) ||
+            "An administrator can add the user to that group (system-network by default), or change " ||
+            "network-access-group to a group the user belongs to. When the app is installed, it adds " ||
+            "the users of its own group to system-network."
+        )
+};
+
+(:~
+ : Like http:send-request, but if eXist refuses network access for the current user, raise an
+ : error explaining what to do instead of eXist's bare "Permission denied". $href and $body are
+ : passed on only if given.
+ :)
+declare function config:send-request($request as element(http:request), $href as xs:string?,
+    $body as item()*) {
+    try {
+        if (exists($body)) then
+            http:send-request($request, $href, $body)
+        else if (exists($href)) then
+            http:send-request($request, $href)
+        else
+            http:send-request($request)
+    } catch * {
+        if (config:is-network-denied($err:description)) then
+            config:network-denied(($href, $request/@href/string())[1])
+        else
+            error($err:code, $err:description, $err:value)
+    }
+};
+
 (: Try to dynamically determine data directory by calling JMX. :)
 declare function config:get-data-dir() as xs:string? {
     try {

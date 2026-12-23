@@ -3,11 +3,11 @@ xquery version "3.1";
 module namespace vapi="http://teipublisher.com/api/view";
 
 import module namespace config="http://www.tei-c.org/tei-simple/config" at "../../config.xqm";
-import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../lib/util.xql";
+import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../util.xql";
 import module namespace errors = "http://e-editiones.org/roaster/errors";
 import module namespace tmpl="http://e-editiones.org/xquery/templates";
 import module namespace roaster="http://e-editiones.org/roaster";
-import module namespace pm-config="http://www.tei-c.org/tei-simple/pm-config" at "pm-config.xql";
+import module namespace pm-config="http://www.tei-c.org/tei-simple/pm-config" at "../../pm-config.xql";
 import module namespace page="http://teipublisher.com/ns/templates/page" at "../../templates/page.xqm";
 
 declare %private function vapi:get-template($config as map(*), $template as xs:string?) {

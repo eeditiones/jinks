@@ -26,14 +26,14 @@ declare %private function nlp:body-text($body as item()) as xs:string {
 declare function nlp:status($request as map(*)) {
     try {
         let $request := <http:request method="GET" timeout="10"/>
-        let $response := http:send-request($request, $nlp-config:api-endpoint || "/status/")
+        let $response := config:send-request($request, $nlp-config:api-endpoint || "/status/", ())
         return
             if ($response[1]/@status = "200") then
                 parse-json(nlp:body-text($response[2]))
             else
                 error($errors:BAD_REQUEST, $response[2])
     } catch * {
-        error($errors:NOT_FOUND, "Failed to connect to NER API endpoint")
+        if ($err:code = $errors:FORBIDDEN) then error($err:code, $err:description) else error($errors:NOT_FOUND, "Failed to connect to NER API endpoint")
     }
 };
 
@@ -42,14 +42,14 @@ declare function nlp:models($request as map(*)) {
         <http:request method="GET" timeout="10"/>
     return
         try {
-            let $response := http:send-request($request, $nlp-config:api-endpoint || "/model")
+            let $response := config:send-request($request, $nlp-config:api-endpoint || "/model", ())
             return
                 if ($response[1]/@status = "200") then
                     parse-json(nlp:body-text($response[2]))
                 else
                     error($errors:BAD_REQUEST, $response[2])
         } catch * {
-            error($errors:NOT_FOUND)
+            if ($err:code = $errors:FORBIDDEN) then error($err:code, $err:description) else error($errors:NOT_FOUND)
         }
 };
 
@@ -216,11 +216,11 @@ declare function nlp:log($request as map(*)) {
     return
         try {
             let $request := <http:request method="GET" timeout="10"/>
-            let $response := http:send-request($request, $nlp-config:api-endpoint || "/train/" || $pid)
+            let $response := config:send-request($request, $nlp-config:api-endpoint || "/train/" || $pid, ())
             return
                 router:response($response[1]/@status, "text/text", $response[2])
         } catch * {
-            error($errors:NOT_FOUND, "Failed to connect to NER API endpoint")
+            if ($err:code = $errors:FORBIDDEN) then error($err:code, $err:description) else error($errors:NOT_FOUND, "Failed to connect to NER API endpoint")
         }
 };
 
@@ -609,7 +609,7 @@ declare function nlp:entities-remote($input as xs:string*, $model as xs:string) 
         <http:request method="POST" timeout="10">
             <http:body media-type="text/text"/>
         </http:request>
-    let $response := http:send-request(
+    let $response := config:send-request(
             $request, 
             $nlp-config:api-endpoint || "/entities/" || $model,
             string-join($input))
@@ -632,7 +632,7 @@ declare function nlp:patterns-remote($input as xs:string*, $patterns as array(*)
     }
     let $serialized := util:string-to-binary(serialize($body, map { "method": "json" }))
     let $response := 
-        http:send-request(
+        config:send-request(
             $request, 
             $nlp-config:api-endpoint || "/patterns/",
             $serialized
@@ -657,7 +657,7 @@ declare function nlp:train-remote($name, $base, $lang, $vectors, $data) {
         "samples": $data
     }
     let $serialized := util:string-to-binary(serialize($body, map { "method": "json" }))
-    let $response := http:send-request($request, $nlp-config:api-endpoint || "/train/", $serialized)
+    let $response := config:send-request($request, $nlp-config:api-endpoint || "/train/", $serialized)
     return
         if ($response[1]/@status = "200") then
             parse-json(nlp:body-text($response[2]))

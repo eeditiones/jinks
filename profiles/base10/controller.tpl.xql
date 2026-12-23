@@ -146,6 +146,11 @@ else
         (: only the LaTeX endpoint may run with dba privileges :)
         else if (matches($exist:path, "^/+api/+document/+.+/+tex$")) then
             "api-dba.xql"
+        [% if exists($context?features?iiif) %]
+        (: only the IIIF manifest may let the server connect to the image server for guests :)
+        else if (matches($exist:path, "^/+api/+iiif/+")) then
+            "api-iiif.xql"
+        [% endif %]
         else 
             "api.xql"
     return

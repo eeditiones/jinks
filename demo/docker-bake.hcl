@@ -14,7 +14,7 @@ variable "PLATFORMS" {
 }
 
 variable "EXIST_VERSION" {
-  default = "6.4.0"
+  default = "6.4.2"
 }
 
 target "_platforms" {

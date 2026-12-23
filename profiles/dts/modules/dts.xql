@@ -692,7 +692,7 @@ declare %private function dts:clear-temp() {
 declare function dts:import($request as map(*)) {
     dts:clear-temp(),
     let $options := <http:request method="GET" href="{$request?parameters?uri}"/>
-    let $response := http:send-request($options)
+    let $response := config:send-request($options, (), ())
     return
         if ($response[1]/@status = "200") then (
             let $stored :=

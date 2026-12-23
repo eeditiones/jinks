@@ -12,6 +12,31 @@ declare namespace xhtml="http://www.w3.org/1999/xhtml";
 declare variable $static:ERROR_PART_LOAD_FAILED := QName("http://tei-publisher.com/jinks/static", "part-load-failed");
 declare variable $static:ERROR_LOAD_FAILED := QName("http://tei-publisher.com/jinks/static", "load-failed");
 
+declare variable $static:ERROR_NETWORK_DENIED := QName("http://tei-publisher.com/jinks/static", "network-denied");
+
+(:~
+ : Like http:send-request, but if eXist refuses network access for the current user (since
+ : eXist-db 6.4.2), raise an error explaining what to do instead of a bare "Permission denied".
+ :)
+declare %private function static:send-request($request as element(http:request)) {
+    try {
+        http:send-request($request)
+    } catch * {
+        if (contains($err:description, "Permission denied: network access")) then
+            let $user := (sm:id()//sm:effective/sm:username, sm:id()//sm:real/sm:username)[1]/string()
+            return
+                error($static:ERROR_NETWORK_DENIED,
+                    "The static generator needs to load " || $request/@href || ", but the server is not " ||
+                    "allowed to connect to it on behalf of user '" || $user || "'. Since eXist-db 6.4.2, only " ||
+                    "members of the dba group, or of the group named by the network-access-group attribute " ||
+                    "of the xquery element in eXist's etc/conf.xml, may let the server access the network. " ||
+                    "Run the generator as a dba user, or have an administrator add the user to that group " ||
+                    "(system-network by default).")
+        else
+            error($err:code, $err:description, $err:value)
+    }
+};
+
 (:~
  : The text of an HTTP response body. eXist 7's EXPath HTTP client returns a JSON or other
  : text body as xs:string, as the EXPath HTTP Client spec has it; eXist 6's returned it as
@@ -163,7 +188,7 @@ declare %private function static:load-part($context as map(*), $path as xs:strin
         <http:request method="GET" 
             href="{$context?base-uri}/api/parts/{encode-for-uri($path)}/json?wrap=false&amp;{$urlParams}"/>
     let $_ := util:log("INFO", ("<static> load part: ", $request/@href/string()))
-    let $response := http:send-request($request)
+    let $response := static:send-request($request)
     return
         if ($response[1]/@status = 200) then
             let $data := static:body-text($response[2])
@@ -227,7 +252,7 @@ declare function static:load($url as xs:string) {
 declare function static:load($context as map(*)?, $url as xs:string, $target as xs:string?) {
     let $request := 
         <http:request method="GET" href="{$url}"/>
-    let $response := http:send-request($request)
+    let $response := static:send-request($request)
     return
         if ($response[1]/@status = 200) then (
             let $contentType := $response[1]/http:header[@name="content-type"]/@value
@@ -361,7 +386,7 @@ declare function static:index($context as map(*), $input as item()*, $collection
                 "?prefix=" || $collectionConfig?path-prefix
             let $request :=
                 <http:request method="GET" href="{$href}"/>
-            let $response := http:send-request($request)
+            let $response := static:send-request($request)
             return
                 if ($response[1]/@status = 200) then
                     let $data := static:body-text($response[2])

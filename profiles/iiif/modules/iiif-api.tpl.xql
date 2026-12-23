@@ -32,10 +32,80 @@ declare %private function iiif:body-text($body as item()) as xs:string {
         util:binary-to-string(xs:base64Binary($body))
 };
 
+(:~
+ : Collection caching the dimensions of images, so a manifest does not need one request to
+ : the image server per page. It holds one document per TEI document, listing the sizes
+ : of all its images. Created by post-install.xql and writable by the group the manifest
+ : query runs as.
+ :)
+declare variable $iiif:CACHE := $config:app-root || "/iiif-cache";
+
+(:~
+ : Get the dimensions of the images with the given ids, used by the document $doc. Sizes
+ : are read from the document's cache entry; only images missing there are requested from
+ : the IIIF image api. Images the image server does not know are remembered as well and
+ : only requested again once the document has changed. The cache entry is rewritten when
+ : something was requested or images were removed from the document.
+ : Returns a map from image id to a map with width and height. Images the image server
+ : does not know are left out.
+ :)
+declare %private function iiif:image-sizes($doc as node(), $ids as xs:string*) as map(*) {
+    let $ids := distinct-values($ids)
+    let $docUri := document-uri(root($doc))
+    let $modified := xmldb:last-modified(util:collection-name(root($doc)), util:document-name(root($doc)))
+    let $cacheName := util:hash($docUri, "md5") || ".xml"
+    let $cachePath := $iiif:CACHE || "/" || $cacheName
+    let $entry := if (doc-available($cachePath)) then doc($cachePath)/images else ()
+    (: unknown images are tried again if the document changed since they were checked :)
+    let $retryUnknown := empty($entry/@modified) or xs:dateTime($entry/@modified) lt $modified
+    (: image id -> size, or an empty map for an image the image server does not know :)
+    let $cached := map:merge(
+        for $image in $entry/image
+        where $image/@width or not($retryUnknown)
+        return
+            map:entry($image/@id/string(),
+                if ($image/@width and $image/@height) then
+                    map { "width": xs:integer($image/@width), "height": xs:integer($image/@height) }
+                else
+                    map {}
+            ),
+        map { "duplicates": "use-last" }
+    )
+    let $toFetch := $ids[not(map:contains($cached, .))]
+    let $fetched := map:merge(
+        for $id in $toFetch
+        let $info := iiif:fetch-image-info($id)
+        return
+            map:entry($id,
+                if (exists($info?width) and exists($info?height)) then
+                    map { "width": xs:integer($info?width), "height": xs:integer($info?height) }
+                else
+                    map {}
+            )
+    )
+    let $all := map:merge(
+        for $id in $ids
+        return
+            map:entry($id, head(($fetched($id), $cached($id))))
+    )
+    let $_ :=
+        if (exists($toFetch) or map:keys($cached)[not(. = $ids)]) then
+            iiif:cache-image-sizes($cacheName, $docUri, $modified, $all)
+        else
+            ()
+    return
+        map:merge(
+            for $id in $ids
+            where exists($all($id)?width)
+            return
+                map:entry($id, $all($id))
+        )
+};
+
 (:~ Contact the IIIF image api to get the dimensions of an image :)
-declare %private function iiif:image-info($path as xs:string) {
+declare %private function iiif:fetch-image-info($path as xs:string) {
     let $request := <http:request method="GET" href="{string-join(($iiifc:IMAGE_API_BASE, $path), '/')}/info.json"/>
-    let $response := http:send-request($request)
+    let $response := config:send-request($request, (), ())
     return
         if ($response[1]/@status = 200) then
             let $data := iiif:body-text($response[2])
@@ -46,12 +116,47 @@ declare %private function iiif:image-info($path as xs:string) {
 };
 
 (:~
+ : Store the image sizes of a document in the cache, an image without size being one the image
+ : server does not know. Failing to cache never breaks the manifest.
+ :)
+declare %private function iiif:cache-image-sizes($name as xs:string, $docUri as xs:string,
+    $modified as xs:dateTime, $sizes as map(*)) {
+    if (xmldb:collection-available($iiif:CACHE)) then
+        try {
+            xmldb:store($iiif:CACHE, $name,
+                <images doc="{$docUri}" modified="{$modified}">
+                {
+                    for $id in map:keys($sizes)
+                    order by $id
+                    return
+                        <image id="{$id}">
+                        {
+                            if (exists($sizes($id)?width)) then (
+                                attribute width { $sizes($id)?width },
+                                attribute height { $sizes($id)?height }
+                            ) else
+                                ()
+                        }
+                        </image>
+                }
+                </images>
+            )[2]
+        } catch * {
+            util:log("WARN", "IIIF: could not cache image sizes for " || $docUri || ": " || $err:description)
+        }
+    else
+        ()
+};
+
+(:~
  : Create the list of canvases: for each pb element in the document, one canvas is output.
  :)
 declare %private function iiif:canvases($doc as node()) {
-    for $pb in iiifc:milestones($doc)
+    let $milestones := iiifc:milestones($doc)
+    let $sizes := iiif:image-sizes($doc, $milestones ! iiifc:milestone-id(.))
+    for $pb in $milestones
     let $id := iiifc:milestone-id($pb)
-    let $info := iiif:image-info($id)
+    let $info := $sizes($id)
     where exists($info)
     return
         map {
