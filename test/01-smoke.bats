@@ -25,10 +25,10 @@
 
 # Make sure the package and its dependencies have been deployed
 @test "logs show package deployment" {
-  result=$(docker logs exist | grep -c 'Deploying package http://tei-publisher.com/library/jinks *$')
+  result=$(docker logs exist | grep -c 'Deploying package http://tei-publisher.com/library/jinks[[:space:]]*$')
   [ "$result" -eq 1 ]
   for dep in http://tei-publisher.com/library/jinks-templates http://e-editiones.org/roaster http://existsolutions.com/apps/tei-publisher-lib http://existsolutions.com/ns/jwt; do
-    docker logs exist | grep -q "Deploying package $dep *$"
+    docker logs exist | grep -q "Deploying package $dep[[:space:]]*$"
   done
 }
 
