@@ -23,11 +23,13 @@
   [ "$result" == 'Server has started' ]
 }
 
-# Make sure the package has been deployed
-# TODO(DP): should be 5 once jinks-templates is declared
+# Make sure the package and its dependencies have been deployed
 @test "logs show package deployment" {
-  result=$(docker logs exist | grep -ow -c 'http://tei-publisher.com/library/jinks')
-  [ "$result" -eq 6 ]
+  result=$(docker logs exist | grep -c 'Deploying package http://tei-publisher.com/library/jinks *$')
+  [ "$result" -eq 1 ]
+  for dep in http://tei-publisher.com/library/jinks-templates http://e-editiones.org/roaster http://existsolutions.com/apps/tei-publisher-lib http://existsolutions.com/ns/jwt; do
+    docker logs exist | grep -q "Deploying package $dep *$"
+  done
 }
 
 @test "logs are error free" {
