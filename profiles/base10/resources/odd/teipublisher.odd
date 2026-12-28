@@ -490,6 +490,9 @@
                 <elementSpec ident="list" mode="change">
                     <model behaviour="list" useSourceRendition="true">
             <param name="content" value="child::node()"/>
+            <!-- Derive the list type from rend="ordered" or rend="numbered" when no explicit
+                 @type is given. Documents edited with jinn-tap encode numbered lists this way. -->
+            <param name="type" value="if (empty(@type) and tokenize(@rend, '\s+') = ('ordered', 'numbered')) then 'ordered' else ()"/>
         </model>
                 </elementSpec>
                 <elementSpec ident="listBibl" mode="change">
