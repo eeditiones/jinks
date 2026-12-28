@@ -321,6 +321,61 @@ declare %private function dapi:webcomponents($components as xs:boolean) {
         ()
 };
 
+(:~ Name of the directory for images, inside the directory in which LaTeX runs :)
+declare variable $dapi:LATEX_IMAGE_DIR := "images";
+
+(:~
+ : Copy the images used by a LaTeX document from the database into $workDir, where LaTeX can
+ : read them. Paths are resolved against the collection of the document first, then against
+ : the data collection. This query runs with dba rights and the paths come from the document:
+ : only image files are copied, and paths leading out of the collection are ignored.
+ :)
+declare %private function dapi:latex-images($tex as xs:string, $workDir as xs:string, $doc as document-node()) {
+    let $includes := analyze-string($tex, "\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}")
+    for $path in distinct-values($includes//fn:group[@nr = "1"]/string())
+    where matches($path, "\.(png|jpe?g|pdf)$", "i")
+        and not(matches($path, "^/|\\|:|(^|/)\.\.(/|$)"))
+    let $source := (
+        for $collection in (util:collection-name($doc), $config:data-root[1])
+        let $candidate := $collection || "/" || xmldb:encode-uri($path)
+        where util:binary-doc-available($candidate)
+        return
+            $candidate
+    )[1]
+    where exists($source)
+    let $target := $workDir || "/" || $dapi:LATEX_IMAGE_DIR || "/" || $path
+    return (
+        file:mkdirs(replace($target, "/[^/]+$", "")),
+        file:serialize-binary(util:binary-doc($source), $target)
+    )
+};
+
+(:~
+ : Run LaTeX in the directory $workDir and send the resulting PDF.
+ :)
+declare %private function dapi:latex-to-pdf($tex as xs:string, $file as xs:string, $workDir as xs:string,
+    $doc as document-node()) {
+    let $images := dapi:latex-images($tex, $workDir, $doc)
+    let $serialized := file:serialize-binary(util:string-to-binary($tex), $workDir || "/" || $file || ".tex")
+    let $options :=
+        <option>
+            <workingDir>{$workDir}</workingDir>
+        </option>
+    let $outputPath := $workDir || "/" || $file || ".pdf"
+    let $output0 := process:execute(($config:tex-command($file)), $options)
+    return
+        if (not(file:exists($outputPath))) then
+            error($errors:BAD_REQUEST, "LaTeX reported errors", dapi:latex-error($output0))
+        else
+            (: run again to resolve references and the table of contents :)
+            let $output :=
+                for $i in 1 to 2
+                return
+                    process:execute(($config:tex-command($file)), $options)
+            return
+                response:stream-binary(file:read-binary($outputPath), "media-type=application/pdf", $file || ".pdf")
+};
+
 declare function dapi:latex($request as map(*)) {
     let $id := xmldb:decode($request?parameters?id)
     let $token := $request?parameters?token
@@ -338,8 +393,8 @@ declare function dapi:latex($request as map(*)) {
                     let $options :=
                         map {
                             "root": $xml,
-                            "image-dir": config:get-repo-dir() || "/" ||
-                                substring-after($config:data-root[1], $config:app-root) || "/"
+                            (: relative to the directory in which LaTeX runs, see dapi:latex-images :)
+                            "image-dir": $dapi:LATEX_IMAGE_DIR || "/"
                         }
                     let $tex := string-join($pm-config:latex-transform($xml, $options, $config?odd))
                     let $file :=
@@ -348,31 +403,17 @@ declare function dapi:latex($request as map(*)) {
                         if ($source) then
                             router:response(200, "application/x-latex", $tex)
                         else
-                            let $serialized := file:serialize-binary(util:string-to-binary($tex), $config:tex-temp-dir || "/" || $file || ".tex")
-                            let $options :=
-                                <option>
-                                    <workingDir>{$config:tex-temp-dir}</workingDir>
-                                </option>
-                            let $outputPath := $config:tex-temp-dir || "/" || $file || ".pdf"
-                            let $cleanup := if (file:exists($outputPath)) then file:delete($outputPath) else ()
-                            let $output0 :=
-                                process:execute(
-                                    ( $config:tex-command($file) ), $options
-                                )
+                            (: every request gets its own directory, which is removed at the end :)
+                            let $workDir := $config:tex-temp-dir || "/" || util:uuid()
+                            let $_ := file:mkdirs($workDir)
                             return
-                                if (not(file:exists($outputPath))) then
-                                    error($errors:BAD_REQUEST, "LaTeX reported errors", dapi:latex-error($output0))
-                                else
-                                    let $output :=
-                                        for $i in 1 to 2
-                                        return
-                                            process:execute(
-                                                ( $config:tex-command($file) ), $options
-                                            )
-                                    return
-                                        let $pdf := file:read-binary($config:tex-temp-dir || "/" || $file || ".pdf")
-                                        return
-                                            response:stream-binary($pdf, "media-type=application/pdf", $file || ".pdf")
+                                try {
+                                    dapi:latex-to-pdf($tex, $file, $workDir, root($xml)),
+                                    file:delete($workDir)[2]
+                                } catch * {
+                                    file:delete($workDir)[2],
+                                    error($err:code, $err:description, $err:value)
+                                }
                 else
                     error($errors:NOT_FOUND, "Document " || $id || " not found")
         else

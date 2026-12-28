@@ -15,7 +15,6 @@ import module namespace errors = "http://e-editiones.org/roaster/errors";
 
 declare namespace repo="http://exist-db.org/xquery/repo";
 declare namespace expath="http://expath.org/ns/pkg";
-declare namespace jmx="http://exist-db.org/jmx";
 declare namespace tei="http://www.tei-c.org/ns/1.0";
 
 (:~
@@ -153,12 +152,27 @@ declare variable $config:css-content-class := "content";
 declare variable $config:login-domain := "org.exist.tei-simple";
 
 (:~
- : Configuration XML for Apache FOP used to render PDF. Important here
- : are the font directories.
+ : Fonts to register with Apache FOP when rendering PDF. Empty by default, since no
+ : font files are shipped with the app. An app which supplies its own fonts in
+ : resources/fonts can list them here as maps with "file" (the file name within
+ : resources/fonts), "name" (the font family used in the XSL:FO output), "style" and
+ : "weight", for example:
+ :
+ :   map {
+ :       "file": "Junicode.ttf", "name": "Junicode",
+ :       "style": "normal", "weight": "normal"
+ :   }
+ :
+ : Entries whose file is not found in the database are silently ignored.
+ :)
+declare variable $config:fop-fonts := ();
+
+(:~
+ : Configuration XML for Apache FOP used to render PDF. Fonts are read directly from the
+ : database. Those listed in $config:fop-fonts are only registered if the app contains
+ : the files in resources/fonts.
  :)
 declare variable $config:fop-config :=
-    let $fontsDir := config:get-fonts-dir()
-    return
         <fop version="1.0">
             <!-- Strict user configuration -->
             <strict-configuration>true</strict-configuration>
@@ -173,29 +187,13 @@ declare variable $config:fop-config :=
                 <renderer mime="application/pdf">
                     <fonts>
                     {
-                        if ($fontsDir) then (
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="normal" weight="normal"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-Bold.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="normal" weight="700"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-Italic.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="italic" weight="normal"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-BoldItalic.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="italic" weight="700"/>
+                        for $font in $config:fop-fonts
+                        let $path := $config:app-root || "/resources/fonts/" || $font?file
+                        where util:binary-doc-available($path)
+                        return
+                            <font kerning="yes" embed-url="xmldb:exist://{$path}" encoding-mode="single-byte">
+                                <font-triplet name="{$font?name}" style="{$font?style}" weight="{$font?weight}"/>
                             </font>
-                        ) else
-                            ()
                     }
                     </fonts>
                 </renderer>
@@ -219,6 +217,13 @@ declare variable $config:tex-temp-dir :=
     util:system-property("java.io.tmpdir");
 
 (:~
+ : Font files to embed into generated epub files, given as file names within
+ : resources/fonts. Empty by default, since no fonts are shipped with the app.
+ : Listed files which are not found in the database are skipped.
+ :)
+declare variable $config:epub-fonts := ();
+
+(:~
  : Configuration for epub files.
  :)
 declare variable $config:epub-config := function ($doc as document-node(), $langParameter as xs:string?) {
@@ -235,10 +240,10 @@ declare variable $config:epub-config := function ($doc as document-node(), $lang
             "odd": $properties?odd,
             "output-root": $config:odd-root,
             "fonts": [
-                $config:app-root || "/resources/fonts/Junicode.ttf",
-                $config:app-root || "/resources/fonts/Junicode-Bold.ttf",
-                $config:app-root || "/resources/fonts/Junicode-BoldItalic.ttf",
-                $config:app-root || "/resources/fonts/Junicode-Italic.ttf"
+                for $file in $config:epub-fonts
+                let $path := $config:app-root || "/resources/fonts/" || $file
+                where util:binary-doc-available($path)
+                return $path
             ]
         }
 };
@@ -616,8 +621,9 @@ declare function config:network-denied($url as xs:string?) {
             "server access the network. " ||
             (if ($user = "guest") then "Please log in first. " else ()) ||
             "An administrator can add the user to that group (system-network by default), or change " ||
-            "network-access-group to a group the user belongs to. When the app is installed, it adds " ||
-            "the users of its own group to system-network."
+            "network-access-group to a group the user belongs to. Operations of the app itself get " ||
+            "access if they are listed under 'network' in config.json and the app was installed again " ||
+            "afterwards."
         )
 };
 
@@ -641,39 +647,4 @@ declare function config:send-request($request as element(http:request), $href as
         else
             error($err:code, $err:description, $err:value)
     }
-};
-
-(: Try to dynamically determine data directory by calling JMX. :)
-declare function config:get-data-dir() as xs:string? {
-    try {
-        let $request := <http:request method="GET" href="http://localhost:{request:get-server-port()}/{request:get-context-path()}/status?c=disk"/>
-        let $response := http:send-request($request)
-        return
-            if ($response[1]/@status = "200") then
-                $response[2]//jmx:DataDirectory/string()
-            else
-                ()
-    } catch * {
-        ()
-    }
-};
-
-declare function config:get-repo-dir() {
-    let $dataDir := config:get-data-dir()
-    let $pkgRoot := $config:expath-descriptor/@abbrev || "-" || $config:expath-descriptor/@version
-    return
-        if ($dataDir) then
-            $dataDir || "/expathrepo/" || $pkgRoot
-        else
-            ()
-};
-
-
-declare function config:get-fonts-dir() as xs:string? {
-    let $repoDir := config:get-repo-dir()
-    return
-        if ($repoDir) then
-            $repoDir || "/resources/fonts"
-        else
-            ()
 };

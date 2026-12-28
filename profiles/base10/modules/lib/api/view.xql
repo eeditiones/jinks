@@ -143,7 +143,8 @@ declare function vapi:handle-error($error) {
             "description": $error?description,
             "context-path": $config:context-path
         },
-        if ($error?value?code) then
+        (: the value may also be a string, e.g. the output of LaTeX :)
+        if ($error?value instance of map(*) and exists($error?value?code)) then
             map {
                 "code": $error?value?code,
                 "line": $error?value?line
