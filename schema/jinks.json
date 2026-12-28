@@ -1306,9 +1306,13 @@
                 },
                 "templates": {
                     "type": "object",
+                    "description": "Content for blocks in generated files. A string replaces the content defined by an earlier profile, a list is added to it.",
                     "patternProperties": {
                         "^[^\\s]+$": {
-                            "type": "string"
+                            "oneOf": [
+                                { "type": "string" },
+                                { "type": "array", "items": { "type": "string" } }
+                            ]
                         }
                     }
                 }
@@ -1595,6 +1599,14 @@
                     "path": {
                         "type": "string",
                         "description": "Path to the XQuery module implementing the API (optional)"
+                    },
+                    "network": {
+                        "type": "object",
+                        "description": "Operations which let the server connect to other servers. Maps the operationId to the path of the endpoint. A path ending with a slash includes everything below it.",
+                        "additionalProperties": {
+                            "type": "string",
+                            "pattern": "^/api/"
+                        }
                     }
                 },
                 "anyOf": [

@@ -4596,6 +4596,23 @@ import module namespace docbook-nav="http://www.tei-c.org/tei-simple/navigation/
                                 the routes defined in the specification.</para>
                         </listitem>
                     </varlistentry>
+                    <varlistentry>
+                        <term>network</term>
+                        <listitem>
+                            <para>Optional. Lists the operations which let the server connect to
+                                other servers, for example to an image server. eXist-db 6.4.2 and
+                                later refuses this for most users. Each entry consists of the
+                                    <code>operationId</code> and the path of the endpoint, e.g.
+                                    <code>"iiif:manifest": "/api/iiif/"</code>. A path ending with a
+                                slash includes everything below it. Access is granted when the app
+                                is installed, so install it again if you added the first such
+                                operation to an app created with an older version. Please
+                                restrict operations which connect to an address given by the user to
+                                a group of users in the Open API specification. Access is lost as
+                                soon as the operation calls <code>util:eval</code> or expands a
+                                template, so contact the other server before that.</para>
+                        </listitem>
+                    </varlistentry>
                 </variablelist>
                 <para>Sometimes you may just want to add an additional endpoint, but reuse existing
                     XQuery functions already known to the system. In this case, specify

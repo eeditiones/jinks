@@ -1,4 +1,4 @@
-xquery version "1.0";
+xquery version "3.1";
 
 import module namespace xdb="http://exist-db.org/xquery/xmldb";
 
@@ -27,11 +27,15 @@ declare function local:mkcol($collection, $path) {
     local:mkcol-recursive($collection, tokenize($path, "/"))
 };
 
+(: the root collection for apps does not exist if this is the first app to be installed :)
+if (xdb:collection-available(repo:get-root())) then
+    ()
+else
+    local:mkcol("/db", replace(repo:get-root(), "^/db/|/+$", "")),
 local:mkcol(repo:get-root(), replace($target, "^.*/([^/]+)$", "$1")),
-sm:chgrp(xs:anyURI($target), "[[ $pkg?user?group]]"),
-sm:chown(xs:anyURI($target), "[[ $pkg?user?name]]"),
 
-(: store the app files :)
+(: Store index.xql first: collection.xconf depends on it. The user and group declared in repo.xml
+ : do not exist yet. eXist creates them after this script and makes them the owner of all files. :)
 xdb:store-files-from-pattern($target, $dir, 'index.xql'),
 (: store the collection configuration :)
 local:mkcol("/db/system/config", $target),

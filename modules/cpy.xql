@@ -76,6 +76,22 @@ declare function cpy:resource-as-string($context as map(*), $relPath as xs:strin
         }
 };
 
+(:~
+ : The content for blocks in generated files, taken from generator.templates in config.json.
+ : A single string replaces the one of an earlier profile. Lists of several profiles are joined
+ : when the configurations are merged, so each profile can add its own part to a block.
+ :)
+declare %private function cpy:block-templates($context as map(*)) as map(*) {
+    map:merge(
+        for $name in $context?generator?templates ! map:keys(.)
+        let $content := $context?generator?templates($name)
+        return
+            map:entry($name,
+                if ($content instance of array(*)) then string-join($content?*, "&#10;") else $content
+            )
+    )
+};
+
 declare function cpy:expand-template($source as xs:string, $template as xs:string, $context as map(*)) {
     try {
         tmpl:process($template, $context, map {
@@ -83,7 +99,7 @@ declare function cpy:expand-template($source as xs:string, $template as xs:strin
             "resolver": cpy:resource-as-string($context, ?),
             "ignoreImports": head(($context?ignoreImports, true())),
             "ignoreUse": true(),
-            "templates": $context?generator?templates
+            "templates": cpy:block-templates($context)
         })
     } catch * {
         error($cpy:ERROR_TEMPLATE, $err:description, map {

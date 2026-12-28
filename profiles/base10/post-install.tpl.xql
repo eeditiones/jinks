@@ -5,6 +5,8 @@ import module namespace pmc="http://www.tei-c.org/tei-simple/xquery/config";
 import module namespace odd="http://www.tei-c.org/tei-simple/odd2odd";
 import module namespace config="http://www.tei-c.org/tei-simple/config" at "modules/config.xqm";
 import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "util.xql";
+(: modules needed by the installation steps of other profiles :)
+[% block post-install-imports %][% endblock %]
 
 declare namespace repo="http://exist-db.org/xquery/repo";
 
@@ -24,6 +26,10 @@ declare variable $repoxml :=
     return
         parse-xml($repo)
 ;
+
+(:~ The group whose members may let the server connect to other servers (since eXist-db 6.4.2) :)
+declare variable $network-group :=
+    if (sm:group-exists("system-network")) then "system-network" else $repoxml//repo:permissions/@group/string();
 
 declare function local:mkcol-recursive($collection, $components) {
     if (exists($components)) then
@@ -107,43 +113,16 @@ sm:chown(xs:anyURI($target || "/modules/lib/api-dba.xql"), "admin"),
 sm:chgrp(xs:anyURI($target || "/modules/lib/api-dba.xql"), "dba"),
 sm:chmod(xs:anyURI($target || "/modules/lib/api-dba.xql"), "rwxr-Sr-x"),
 
-(: The IIIF manifest needs to fetch image dimensions from the IIIF image server, also for
- : guests. Since eXist-db 6.4.2, only members of the network-access-group (system-network
- : by default) may let the server connect to URLs: its main query runs setgid system-network
- : and only routes the manifest. The cache collection for the image dimensions belongs to
- : the same group, so the manifest can fill it whoever calls it. :)
-if (util:binary-doc-available($target || "/modules/lib/api-iiif.xql")) then
-    let $group := if (sm:group-exists("system-network")) then "system-network" else $repoxml//repo:permissions/@group/string()
-    let $query := xs:anyURI($target || "/modules/lib/api-iiif.xql")
-    let $cache := (
-        if (xmldb:collection-available($target || "/iiif-cache")) then () else xmldb:create-collection($target, "iiif-cache"),
-        xs:anyURI($target || "/iiif-cache")
-    )[last()]
-    return (
-        sm:chown($query, "admin"),
-        sm:chgrp($query, $group),
-        sm:chmod($query, "rwxr-sr-x"),
-        sm:chown($cache, $repoxml//repo:permissions/@user/string()),
-        sm:chgrp($cache, $group),
-        sm:chmod($cache, "rwxrwxr-x")
-    )
-else
-    (),
+(: Some operations let the server connect to other servers, e.g. to get the size of images
+ : from an IIIF server, also for guests. Since eXist-db 6.4.2, only members of the
+ : network-access-group (system-network by default) may do this. The query which handles these
+ : operations therefore runs with the rights of that group. :)
+sm:chown(xs:anyURI($target || "/modules/lib/api-network.xql"), "admin"),
+sm:chgrp(xs:anyURI($target || "/modules/lib/api-network.xql"), $network-group),
+sm:chmod(xs:anyURI($target || "/modules/lib/api-network.xql"), "rwxr-sr-x"),
 
-(:
- : Since eXist-db 6.4.2, only members of dba or of the network-access-group in conf.xml
- : (system-network by default) may let the server connect to URLs, e.g. the NER service.
- : Allow the users of the app's group. Groups cannot contain groups, so users added to the
- : group later need to be added to system-network by an administrator. Production servers
- : may want to remove them again.
- :)
-if (sm:group-exists("system-network")) then
-    for $user in sm:get-group-members($repoxml//repo:permissions/@group/string())
-    where not(sm:get-user-groups($user) = "system-network")
-    return
-        sm:add-group-member("system-network", $user)
-else
-    (),
+(: Installation steps of other profiles. Every step has to end with a comma. :)
+[% block post-install %][% endblock %]
 
 local:mkcol($target, "transform"),
 local:create-data-collection(),

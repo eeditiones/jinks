@@ -2499,6 +2499,9 @@
 			"get": {
 				"summary": "Call entity extraction on a document or collection of documents",
 				"operationId": "nlp:entity-recognition",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"tags": ["nlp"],
 				"parameters": [
 					{
@@ -2547,6 +2550,9 @@
 				"summary": "Apply rule-based pattern matching",
 				"description": "Use rule-based pattern matching to find entities in a document",
 				"operationId": "nlp:pattern-recognition",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"tags": ["nlp"],
 				"parameters": [
 					{
@@ -2728,6 +2734,9 @@
 				"description": "Return status information about NER, including installed pipelines",
 				"tags": ["nlp"],
 				"operationId": "nlp:status",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"responses": {
 					"200": {
 						"description": "JSON object describing status",
@@ -2747,6 +2756,9 @@
 				"summary": "Return list of available models",
 				"tags": ["nlp"],
 				"operationId": "nlp:models",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"responses": {
 					"200": {
 						"description": "JSON array listing models",
@@ -2767,6 +2779,9 @@
 				"description": "Train an NER model based on training data, which will be generated from a given document or collection",
 				"tags": ["nlp"],
 				"operationId": "nlp:train-model",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"parameters": [
 					{
 						"name": "id",
@@ -2830,6 +2845,9 @@
 				"summary": "Return log messages for an ongoing training",
 				"tags": ["nlp"],
 				"operationId": "nlp:log",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"parameters": [
 					{
 						"name": "pid",

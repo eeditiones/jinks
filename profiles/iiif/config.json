@@ -20,9 +20,22 @@
             "spec": "iiif-api.json",
             "prefix": "iiif",
             "path": "iiif-api.xql",
-            "id": "https://e-editiones.org/api/iiif"
+            "id": "https://e-editiones.org/api/iiif",
+            "network": {
+                "iiif:manifest": "/api/iiif/"
+            }
         }
     ],
+    "generator": {
+        "templates": {
+            "post-install-imports": [
+                "import module namespace iiif-install=\"https://e-editiones.org/api/iiif/install\" at \"modules/iiif-install.xql\";"
+            ],
+            "post-install": [
+                "iiif-install:create-cache($target, $repoxml//repo:permissions/@user, $network-group),"
+            ]
+        }
+    },
     "features": {
         "iiif": {
             "viewer": "pb-tify",

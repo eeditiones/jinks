@@ -49,6 +49,24 @@ declare function local:has-parent-segment() as xs:boolean {
 };
 
 (:~
+ : True if the request is for an operation which lets the server connect to other servers.
+ : The paths are taken from the "network" property of the "api" entries in config.json. A path
+ : ending with a slash includes everything below it.
+ :)
+declare function local:needs-network() as xs:boolean {
+    let $requested := replace($exist:path, "/+", "/")
+    return
+        some $path in (
+            [% for $path in $context?api?*?network?* %]
+            "[[ $path ]]",
+            [% endfor %]
+            ()
+        )
+        satisfies
+            if (ends-with($path, "/")) then starts-with($requested, $path) else $requested = $path
+};
+
+(:~
  : True if the query string has a parameter that makes eXist's REST server run a query
  : or return source code. Every forward below reaches the REST server, a forward to an
  : XQuery included, so such a request must be answered here. Names are decoded as the
@@ -146,11 +164,9 @@ else
         (: only the LaTeX endpoint may run with dba privileges :)
         else if (matches($exist:path, "^/+api/+document/+.+/+tex$")) then
             "api-dba.xql"
-        [% if exists($context?features?iiif) %]
-        (: only the IIIF manifest may let the server connect to the image server for guests :)
-        else if (matches($exist:path, "^/+api/+iiif/+")) then
-            "api-iiif.xql"
-        [% endif %]
+        (: only the operations registered under "network" may let the server connect to other servers :)
+        else if (local:needs-network()) then
+            "api-network.xql"
         else 
             "api.xql"
     return

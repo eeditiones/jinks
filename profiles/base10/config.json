@@ -6,6 +6,21 @@
     "label": "TEI Publisher Base",
     "description": "Base profile for a TEI Publisher 10 application. Provides the core API and basic page layout without styling.",
     "order": 0,
+    "api": [
+        {
+            "prefix": "nlp",
+            "id": "http://teipublisher.com/api/nlp",
+            "path": "lib/api/nlp.xql",
+            "network": {
+                "nlp:status": "/api/nlp/status",
+                "nlp:models": "/api/nlp/status/models",
+                "nlp:entity-recognition": "/api/nlp/entities/",
+                "nlp:pattern-recognition": "/api/nlp/patterns/",
+                "nlp:train-model": "/api/nlp/train/",
+                "nlp:log": "/api/nlp/log/"
+            }
+        }
+    ],
     "pkg": {
         "abbrev": "tei-publisher-base",
         "version": "1.1.0",
