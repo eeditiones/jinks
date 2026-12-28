@@ -83,7 +83,7 @@ font-size: 0.85em;
             </outputRendition>
         </model>
                 </elementSpec>
-                <elementSpec ident="placeName" mode="add">
+                <elementSpec ident="placeName" mode="change">
                     <model predicate="@rend='smallcaps'" behaviour="link">
             <param name="uri" value="'https://www.google.de/maps/place/' || @ref"/>
             <param name="target" value="'_blank'"/>
@@ -122,7 +122,7 @@ font-variant: small-caps;
             </outputRendition>
         </model>
                 </elementSpec>
-                <elementSpec ident="persName" mode="add">
+                <elementSpec ident="persName" mode="change">
                     <model predicate="@ref" behaviour="link">
             <param name="uri" value="@ref"/>
             <param name="target" value="'_blank'"/>
