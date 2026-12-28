@@ -1,256 +1,260 @@
 {
-    "$schema": "../../schema/jinks.json",
-    "type": "base",
-    "id": "https://e-editiones.org/app/tei-publisher/base",
+  "$schema": "../../schema/jinks.json",
+  "type": "base",
+  "id": "https://e-editiones.org/app/tei-publisher/base",
+  "version": "1.1.0",
+  "label": "TEI Publisher Base",
+  "description": "Base profile for a TEI Publisher 10 application. Provides the core API and basic page layout without styling.",
+  "order": 0,
+  "api": [
+    {
+      "prefix": "nlp",
+      "id": "http://teipublisher.com/api/nlp",
+      "path": "lib/api/nlp.xql",
+      "network": {
+        "nlp:status": "/api/nlp/status",
+        "nlp:models": "/api/nlp/status/models",
+        "nlp:entity-recognition": "/api/nlp/entities/",
+        "nlp:pattern-recognition": "/api/nlp/patterns/",
+        "nlp:train-model": "/api/nlp/train/",
+        "nlp:log": "/api/nlp/log/"
+      }
+    }
+  ],
+  "pkg": {
+    "abbrev": "tei-publisher-base",
     "version": "1.1.0",
-    "label": "TEI Publisher Base",
-    "description": "Base profile for a TEI Publisher 10 application. Provides the core API and basic page layout without styling.",
-    "order": 0,
-    "api": [
-        {
-            "prefix": "nlp",
-            "id": "http://teipublisher.com/api/nlp",
-            "path": "lib/api/nlp.xql",
-            "network": {
-                "nlp:status": "/api/nlp/status",
-                "nlp:models": "/api/nlp/status/models",
-                "nlp:entity-recognition": "/api/nlp/entities/",
-                "nlp:pattern-recognition": "/api/nlp/patterns/",
-                "nlp:train-model": "/api/nlp/train/",
-                "nlp:log": "/api/nlp/log/"
-            }
-        }
-    ],
-    "pkg": {
-        "abbrev": "tei-publisher-base",
-        "version": "1.1.0",
-        "website": "http://tei-publisher.org",
-        "author": "Wolfgang Meier et al.",
-        "user": {
-            "name": "tei",
-            "group": "tei",
-            "password": "simple"
-        },
-        "permissions": "rw-r--r--",
-        "dependencies": [
-            {
-                "package": "http://e-editiones.org/roaster",
-                "semver-min": "1",
-                "semver-max": "2"
-            },
-            {
-                "package": "http://existsolutions.com/apps/tei-publisher-lib",
-                "semver-min": "6.1",
-                "semver-max": "6"
-            },
-            {
-                "package": "http://tei-publisher.com/library/jinks-templates",
-                "semver": "1"
-            }
-        ]
+    "website": "http://tei-publisher.org",
+    "author": "Wolfgang Meier et al.",
+    "user": {
+      "name": "tei",
+      "group": "tei",
+      "password": "simple"
     },
-    "templating": {
-        "modules": {
-            "http://teipublisher.com/ns/templates/page": {
-                "prefix": "page",
-                "at": "modules/templates/page.xqm"
-            },
-            "http://teipublisher.com/ns/templates/browse": {
-                "prefix": "browse",
-                "at": "modules/templates/browse.xqm"
-            }
-        }
-    },
-    "script": {
-        "webcomponents": "3.6.8",
-        "extra-components": [],
-        "cdn": "https://cdn.jsdelivr.net/npm/@teipublisher/pb-components",
-        "odd-editor": "0.2.3",
-        "custom": []
-    },
-    "styles": [
-        "resources/css/theme-toggles/classic.min.css"
-    ],
-    "defaults": {
-        "data": "data",
-        "data-default": "",
-        "data-exclude": [
-            "(let $taxonomy := $config:data-root || '/taxonomy.xml' return if (doc-available($taxonomy)) then doc($taxonomy)//tei:text else ())",
-            "collection($config:register-root)//tei:text"
-        ],
-        "allowed-xpath": [],
-        "register-root": "registers",
-        "browse": "browse.html",
-        "view": "div",
-        "search": "div",
-        "odd": "teipublisher.odd",
-        "odd-root": "resources/odd",
-        "template": "basic.html",
-        "address-by-id": false,
-        "media": ["web", "print", "epub"],
-        "direction": "ltr",
-        "pagination": {
-            "depth": 10,
-            "fill": 5
-        },
-        "language": "en",
-        "language-label": "label",
-        "languages": [
-            "bg",
-            "cs",
-            "zh_CN",
-            "zh_TW",
-            "de",
-            "en",
-            "es",
-            "el",
-            "fr",
-            "fi",
-            "it",
-            "ka",
-            "nl",
-            "no",
-            "pl",
-            "pt",
-            "ro",
-            "ru",
-            "sl",
-            "sv",
-            "tr",
-            "uk"
-        ]
-    },
-    "indexing": {
-        "jats": {
-            "enable": true
-        },
-        "docbook": {
-            "enable": true
-        },
-        "tei": {
-            "enable": true,
-            "context": "div"
-        }
-    },
-    "features": {
-        "toolbar": {
-            "enabled": true,
-            "zoom": true,
-            "navigation": true,
-            "progress": {
-                "enabled": true,
-                "subscribe": "transcription"
-            }
-        },
-        "toolbar-toggles": {
-            "enabled": false,
-            "toggle-reading": false
-        },
-        "menubar": true,
-        "toc": {
-            "collapse": false,
-            "enabled": false
-        },
-        "hero": false,
-        "browse": {
-            "sort": {
-                "default": "category",
-                "options": [
-                    {
-                        "value": "category",
-                        "key": "browse.category",
-                        "label": "Category"
-                    },
-                    {
-                        "value": "title",
-                        "key": "browse.title",
-                        "label": "Title"
-                    },
-                    {
-                        "value": "author",
-                        "key": "browse.author",
-                        "label": "Author"
-                    }
-                ]
-            },
-            "field": {
-                "default": "text",
-                "options": [
-                    {
-                        "value": "text",
-                        "key": "search.content",
-                        "label": "Content"
-                    },
-                    {
-                        "value": "title",
-                        "key": "search.title",
-                        "label": "Title"
-                    }
-                ]
-            }
-        }
-    },
-    "odds": [
-        "teipublisher.odd"
-    ],
-    "ignore": [
-        "repo.xml"
-    ],
-    "skip": [
-        "^doc/.*$"
-    ],
-    "editable": [
-        "^collection\\.xconf$",
-        "^index\\.xql$",
-        "^modules/navigation[^/]*\\.xql$",
-        "^modules/query[^/]*\\.xql$",
-        "^modules/facets-config\\.xql$"
-    ],
-    "menu": {
-        "items": [
-            {
-                "id": "Start",
-                "url": "browse.html"
-            }
-        ],
-        "delete": true,
-        "login": true,
-        "search": true,
-        "dark-mode": false,
-		"language": true,
-		"download": true
-    },
-    "actions": [
-        {
-            "name": "reindex",
-            "label": "Reindex data",
-            "description": "Reindex the data",
-            "app": "jinks"
-        },
-        {
-            "name": "fix-odds",
-            "label": "Fix ODDs",
-            "description": "Rebuild list of ODDs and recompile"
-        },
-        {
-            "name": "download",
-            "label": "Download",
-            "description": "Download the app as a `.xar` file",
-            "app": "jinks"
-        },
-        {
-            "name": "file-sync",
-            "label": "Sync",
-            "description": "Sync the app to a directory on the local file system",
-            "app": "jinks",
-            "parameters": [
-                {
-                    "name": "target",
-                    "label": "Directory",
-                    "description": "The path to the target directory",
-                    "required": true
-                }
-            ]
-        }
+    "permissions": "rw-r--r--",
+    "dependencies": [
+      {
+        "package": "http://e-editiones.org/roaster",
+        "semver-min": "1",
+        "semver-max": "2"
+      },
+      {
+        "package": "http://existsolutions.com/apps/tei-publisher-lib",
+        "semver-min": "6.1",
+        "semver-max": "6"
+      },
+      {
+        "package": "http://tei-publisher.com/library/jinks-templates",
+        "semver": "1"
+      }
     ]
+  },
+  "templating": {
+    "modules": {
+      "http://teipublisher.com/ns/templates/page": {
+        "prefix": "page",
+        "at": "modules/templates/page.xqm"
+      },
+      "http://teipublisher.com/ns/templates/browse": {
+        "prefix": "browse",
+        "at": "modules/templates/browse.xqm"
+      }
+    }
+  },
+  "script": {
+    "webcomponents": "3.7.0",
+    "extra-components": [],
+    "cdn": "https://cdn.jsdelivr.net/npm/@teipublisher/pb-components",
+    "odd-editor": "0.2.3",
+    "custom": []
+  },
+  "styles": [
+    "resources/css/theme-toggles/classic.min.css"
+  ],
+  "defaults": {
+    "data": "data",
+    "data-default": "",
+    "data-exclude": [
+      "(let $taxonomy := $config:data-root || '/taxonomy.xml' return if (doc-available($taxonomy)) then doc($taxonomy)//tei:text else ())",
+      "collection($config:register-root)//tei:text"
+    ],
+    "allowed-xpath": [],
+    "register-root": "registers",
+    "browse": "browse.html",
+    "view": "div",
+    "search": "div",
+    "odd": "teipublisher.odd",
+    "odd-root": "resources/odd",
+    "template": "basic.html",
+    "address-by-id": false,
+    "media": [
+      "web",
+      "print",
+      "epub"
+    ],
+    "direction": "ltr",
+    "pagination": {
+      "depth": 10,
+      "fill": 5
+    },
+    "language": "en",
+    "language-label": "label",
+    "languages": [
+      "bg",
+      "cs",
+      "zh_CN",
+      "zh_TW",
+      "de",
+      "en",
+      "es",
+      "el",
+      "fr",
+      "fi",
+      "it",
+      "ka",
+      "nl",
+      "no",
+      "pl",
+      "pt",
+      "ro",
+      "ru",
+      "sl",
+      "sv",
+      "tr",
+      "uk"
+    ]
+  },
+  "indexing": {
+    "jats": {
+      "enable": true
+    },
+    "docbook": {
+      "enable": true
+    },
+    "tei": {
+      "enable": true,
+      "context": "div"
+    }
+  },
+  "features": {
+    "toolbar": {
+      "enabled": true,
+      "zoom": true,
+      "navigation": true,
+      "progress": {
+        "enabled": true,
+        "subscribe": "transcription"
+      }
+    },
+    "toolbar-toggles": {
+      "enabled": false,
+      "toggle-reading": false
+    },
+    "menubar": true,
+    "toc": {
+      "collapse": false,
+      "enabled": false
+    },
+    "hero": false,
+    "browse": {
+      "sort": {
+        "default": "category",
+        "options": [
+          {
+            "value": "category",
+            "key": "browse.category",
+            "label": "Category"
+          },
+          {
+            "value": "title",
+            "key": "browse.title",
+            "label": "Title"
+          },
+          {
+            "value": "author",
+            "key": "browse.author",
+            "label": "Author"
+          }
+        ]
+      },
+      "field": {
+        "default": "text",
+        "options": [
+          {
+            "value": "text",
+            "key": "search.content",
+            "label": "Content"
+          },
+          {
+            "value": "title",
+            "key": "search.title",
+            "label": "Title"
+          }
+        ]
+      }
+    }
+  },
+  "odds": [
+    "teipublisher.odd"
+  ],
+  "ignore": [
+    "repo.xml"
+  ],
+  "skip": [
+    "^doc/.*$"
+  ],
+  "editable": [
+    "^collection\\.xconf$",
+    "^index\\.xql$",
+    "^modules/navigation[^/]*\\.xql$",
+    "^modules/query[^/]*\\.xql$",
+    "^modules/facets-config\\.xql$"
+  ],
+  "menu": {
+    "items": [
+      {
+        "id": "Start",
+        "url": "browse.html"
+      }
+    ],
+    "delete": true,
+    "login": true,
+    "search": true,
+    "dark-mode": false,
+    "language": true,
+    "download": true
+  },
+  "actions": [
+    {
+      "name": "reindex",
+      "label": "Reindex data",
+      "description": "Reindex the data",
+      "app": "jinks"
+    },
+    {
+      "name": "fix-odds",
+      "label": "Fix ODDs",
+      "description": "Rebuild list of ODDs and recompile"
+    },
+    {
+      "name": "download",
+      "label": "Download",
+      "description": "Download the app as a `.xar` file",
+      "app": "jinks"
+    },
+    {
+      "name": "file-sync",
+      "label": "Sync",
+      "description": "Sync the app to a directory on the local file system",
+      "app": "jinks",
+      "parameters": [
+        {
+          "name": "target",
+          "label": "Directory",
+          "description": "The path to the target directory",
+          "required": true
+        }
+      ]
+    }
+  ]
 }
