@@ -5,6 +5,7 @@
     "license": "GPL-3.0",
     "dependencies": {
         "@teipublisher/pb-components": "^[[ $script?webcomponents ]]",
+        "@teipublisher/odd-editor": "[[ if (matches($script?odd-editor, '^\d')) then '^' || $script?odd-editor else 'latest' ]]",
         "@jinntec/fore": "^2.8.0",
         "@picocss/pico": "^2.1.1"
     },

@@ -45,7 +45,7 @@ declare function capi:list($request as map(*)) {
                     util:binary-doc($path) => util:binary-to-string()
                 else
                     error($errors:NOT_FOUND, "HTML file " || $path || " not found")
-            let $model := map:merge((vapi:load-config-json($request), map { "documents": $works, "language": $request?parameters?language }))
+            let $model := map:merge((vapi:load-config-json($request), map { "documents": $works, "language": $request?parameters?language }), map { "duplicates": "use-last" })
             return
                 tmpl:process($template, $model, map {
                     "plainText": false(), 
@@ -96,7 +96,7 @@ function capi:list-works($root as xs:string?, $cached, $params as map(*)) {
                     else
                         $root
             }
-        ))
+        ), map { "duplicates": "use-last" })
     )
 };
 
@@ -137,7 +137,7 @@ declare %private function capi:params2map($root as xs:string?) {
         return
             map:entry($param, request:get-parameter($param, ())),
         map:entry("collection", $root)
-    ))
+    ), map { "duplicates": "use-last" })
 };
 
 declare %private function capi:use-cache($params as map(*), $cached) {

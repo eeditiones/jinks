@@ -13,7 +13,6 @@ import module namespace nav="http://www.tei-c.org/tei-simple/navigation" at "../
 import module namespace query="http://www.tei-c.org/tei-simple/query" at "../../query.xql";
 import module namespace mapping="http://www.tei-c.org/tei-simple/components/map" at "../../map.xql";
 import module namespace process="http://exist-db.org/xquery/process" at "java:org.exist.xquery.modules.process.ProcessModule";
-import module namespace xslfo="http://exist-db.org/xquery/xslfo" at "java:org.exist.xquery.modules.xslfo.XSLFOModule";
 import module namespace epub="http://exist-db.org/xquery/epub" at "../epub.xql";
 import module namespace docx="http://existsolutions.com/teipublisher/docx";
 import module namespace cutil="http://teipublisher.com/api/cache" at "caching.xql";
@@ -23,6 +22,24 @@ declare namespace tei="http://www.tei-c.org/ns/1.0";
 declare variable $dapi:CACHE := true();
 
 declare variable $dapi:CACHE_COLLECTION := $config:app-root || "/cache";
+
+(:~
+ : The render function of the XSL-FO module, or the empty sequence if the module is
+ : not enabled in conf.xml (eXist 6.4.2 ships it disabled). The module is imported at
+ : runtime, so this module still compiles without it and only the PDF export fails.
+ :)
+declare %private function dapi:xslfo-render() as function(*)? {
+    try {
+        util:import-module(
+            xs:anyURI("http://exist-db.org/xquery/xslfo"),
+            "xslfo",
+            xs:anyURI("java:org.exist.xquery.modules.xslfo.XSLFOModule")
+        ),
+        function-lookup(QName("http://exist-db.org/xquery/xslfo", "render"), 4)
+    } catch * {
+        ()
+    }
+};
 
 declare function dapi:metadata($request as map(*)) {
     let $doc := xmldb:decode($request?parameters?id)
@@ -139,7 +156,9 @@ declare function dapi:save ($request as map(*)) {
 declare function dapi:source($request as map(*)) {
     let $doc := xmldb:decode($request?parameters?id)
     return
-        if ($doc) then
+        if (tokenize($doc, "/") = "..") then
+            error($errors:BAD_REQUEST, "Invalid path: " || $doc)
+        else if ($doc) then
             let $path := xmldb:encode-uri($config:data-root || "/" || $doc)
             let $filename := replace($doc, "^.*/([^/]+)$", "$1")
             let $mime := ($request?parameters?type, xmldb:get-mime-type($path))[1]
@@ -189,15 +208,26 @@ declare %private function dapi:generate-html($request as map(*), $outputMode as 
                         <link rel="stylesheet" type="text/css" href="transform/{replace($config?odd, "^.*?/?([^/]+)\.odd$", "$1")}.css"/>
                     )
                     return
-                        dapi:postprocess(($out[2], $out[1])[1], $styles, $addScripts, $request?parameters?base, $request?parameters?wc)
+                        dapi:postprocess(($out[2], $out[1])[1], $styles, $addScripts, $request?parameters?base, dapi:wc-param($request?parameters?wc))
                 else
                     error($errors:NOT_FOUND, "Document " || $doc || " not found")
         else
             error($errors:BAD_REQUEST, "No document specified")
 };
 
+(:~
+ : The "wc" parameter as a boolean. /api/document/{id}/html and /api/preview declare it
+ : as a boolean with default true: roaster 2 passes an xs:boolean, roaster 1 a string.
+ :)
+declare %private function dapi:wc-param($wc as item()?) as xs:boolean {
+    if ($wc instance of xs:boolean) then
+        $wc
+    else
+        not(string($wc) = ("", "false"))
+};
+
 declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scripts as element()*,
-    $base as xs:string?, $components as xs:string?) {
+    $base as xs:string?, $components as xs:boolean) {
     for $node in $nodes
     return
         typeswitch($node)
@@ -250,10 +280,7 @@ declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scr
                 return
                     element { node-name($node) } {
                         $node/@*,
-                        if ($components = 'full' and not($node//pb-page)) then
-                            <pb-page endpoint="{$base}">{$content}</pb-page>
-                        else
-                            $content
+                        $content
                     }
             case element() return
                 if ($node/@class = "footnote") then
@@ -267,7 +294,7 @@ declare function dapi:postprocess($nodes as node()*, $styles as element()*, $scr
                 $node
 };
 
-declare %private function dapi:webcomponents($components as xs:string?) {
+declare %private function dapi:webcomponents($components as xs:boolean) {
     if ($components) then (
         <style rel="stylesheet" type="text/css">
         a[rel=footnote] {{
@@ -294,6 +321,61 @@ declare %private function dapi:webcomponents($components as xs:string?) {
         ()
 };
 
+(:~ Name of the directory for images, inside the directory in which LaTeX runs :)
+declare variable $dapi:LATEX_IMAGE_DIR := "images";
+
+(:~
+ : Copy the images used by a LaTeX document from the database into $workDir, where LaTeX can
+ : read them. Paths are resolved against the collection of the document first, then against
+ : the data collection. This query runs with dba rights and the paths come from the document:
+ : only image files are copied, and paths leading out of the collection are ignored.
+ :)
+declare %private function dapi:latex-images($tex as xs:string, $workDir as xs:string, $doc as document-node()) {
+    let $includes := analyze-string($tex, "\\includegraphics\s*(?:\[[^\]]*\])?\s*\{([^{}]+)\}")
+    for $path in distinct-values($includes//fn:group[@nr = "1"]/string())
+    where matches($path, "\.(png|jpe?g|pdf)$", "i")
+        and not(matches($path, "^/|\\|:|(^|/)\.\.(/|$)"))
+    let $source := (
+        for $collection in (util:collection-name($doc), $config:data-root[1])
+        let $candidate := $collection || "/" || xmldb:encode-uri($path)
+        where util:binary-doc-available($candidate)
+        return
+            $candidate
+    )[1]
+    where exists($source)
+    let $target := $workDir || "/" || $dapi:LATEX_IMAGE_DIR || "/" || $path
+    return (
+        file:mkdirs(replace($target, "/[^/]+$", "")),
+        file:serialize-binary(util:binary-doc($source), $target)
+    )
+};
+
+(:~
+ : Run LaTeX in the directory $workDir and send the resulting PDF.
+ :)
+declare %private function dapi:latex-to-pdf($tex as xs:string, $file as xs:string, $workDir as xs:string,
+    $doc as document-node()) {
+    let $images := dapi:latex-images($tex, $workDir, $doc)
+    let $serialized := file:serialize-binary(util:string-to-binary($tex), $workDir || "/" || $file || ".tex")
+    let $options :=
+        <option>
+            <workingDir>{$workDir}</workingDir>
+        </option>
+    let $outputPath := $workDir || "/" || $file || ".pdf"
+    let $output0 := process:execute(($config:tex-command($file)), $options)
+    return
+        if (not(file:exists($outputPath))) then
+            error($errors:BAD_REQUEST, "LaTeX reported errors", dapi:latex-error($output0))
+        else
+            (: run again to resolve references and the table of contents :)
+            let $output :=
+                for $i in 1 to 2
+                return
+                    process:execute(($config:tex-command($file)), $options)
+            return
+                response:stream-binary(file:read-binary($outputPath), "media-type=application/pdf", $file || ".pdf")
+};
+
 declare function dapi:latex($request as map(*)) {
     let $id := xmldb:decode($request?parameters?id)
     let $token := $request?parameters?token
@@ -311,8 +393,8 @@ declare function dapi:latex($request as map(*)) {
                     let $options :=
                         map {
                             "root": $xml,
-                            "image-dir": config:get-repo-dir() || "/" ||
-                                substring-after($config:data-root[1], $config:app-root) || "/"
+                            (: relative to the directory in which LaTeX runs, see dapi:latex-images :)
+                            "image-dir": $dapi:LATEX_IMAGE_DIR || "/"
                         }
                     let $tex := string-join($pm-config:latex-transform($xml, $options, $config?odd))
                     let $file :=
@@ -321,31 +403,17 @@ declare function dapi:latex($request as map(*)) {
                         if ($source) then
                             router:response(200, "application/x-latex", $tex)
                         else
-                            let $serialized := file:serialize-binary(util:string-to-binary($tex), $config:tex-temp-dir || "/" || $file || ".tex")
-                            let $options :=
-                                <option>
-                                    <workingDir>{$config:tex-temp-dir}</workingDir>
-                                </option>
-                            let $outputPath := $config:tex-temp-dir || "/" || $file || ".pdf"
-                            let $cleanup := if (file:exists($outputPath)) then file:delete($outputPath) else ()
-                            let $output0 :=
-                                process:execute(
-                                    ( $config:tex-command($file) ), $options
-                                )
+                            (: every request gets its own directory, which is removed at the end :)
+                            let $workDir := $config:tex-temp-dir || "/" || util:uuid()
+                            let $_ := file:mkdirs($workDir)
                             return
-                                if (not(file:exists($outputPath))) then
-                                    error($errors:BAD_REQUEST, "LaTeX reported errors", dapi:latex-error($output0))
-                                else
-                                    let $output :=
-                                        for $i in 1 to 2
-                                        return
-                                            process:execute(
-                                                ( $config:tex-command($file) ), $options
-                                            )
-                                    return
-                                        let $pdf := file:read-binary($config:tex-temp-dir || "/" || $file || ".pdf")
-                                        return
-                                            response:stream-binary($pdf, "media-type=application/pdf", $file || ".pdf")
+                                try {
+                                    dapi:latex-to-pdf($tex, $file, $workDir, root($xml)),
+                                    file:delete($workDir)[2]
+                                } catch * {
+                                    file:delete($workDir)[2],
+                                    error($err:code, $err:description, $err:value)
+                                }
                 else
                     error($errors:NOT_FOUND, "Document " || $id || " not found")
         else
@@ -411,7 +479,21 @@ declare function dapi:pdf($request as map(*)) {
                         if ($request?parameters?source) then
                             router:response(200, "application/xml", $fo)
                         else
-                            let $output := xslfo:render($fo, "application/pdf", (), $config:fop-config)
+                            let $render := dapi:xslfo-render()
+                            let $output :=
+                                if (exists($render)) then
+                                    try {
+                                        $render($fo, "application/pdf", (), $config:fop-config)
+                                    } catch * {
+                                        (: e.g. an image given by an http(s) URL :)
+                                        if (config:is-network-denied($err:description)) then
+                                            config:network-denied("a resource the PDF refers to by URL, e.g. an image")
+                                        else
+                                            error($err:code, $err:description, $err:value)
+                                    }
+                                else
+                                    error($errors:NOT_IMPLEMENTED, "PDF output via XSL-FO is not available: " ||
+                                        "the XSL-FO module (org.exist.xquery.modules.xslfo.XSLFOModule) is not enabled in eXist's conf.xml")
                             return
                                 typeswitch($output)
                                     case xs:base64Binary return
@@ -491,7 +573,7 @@ declare %private function dapi:work2epub($request as map(*), $id as xs:string, $
         'imagesCollection': $imagesCollection,
         'skipTitle': $request?parameters?skip-title,
         'coverImage': $coverImage
-    }))
+    }), map { "duplicates": "use-last" })
     let $odd := head(($request?parameters?odd, $config:default-odd))
     let $oddName := replace($odd, "^([^/\.]+).*$", "$1")
     let $cssDefault := util:binary-to-string(util:binary-doc($config:output-root || "/" || $oddName || ".css"))
@@ -548,7 +630,7 @@ declare function dapi:get-fragment($request as map(*), $docs as node()*, $path a
                             ()
             return
                 map {
-                    "config": map:merge(($config, map { "context": $context })),
+                    "config": map:merge(($config, map { "context": $context }), map { "duplicates": "use-last" }),
                     "odd": $config?odd,
                     "view": $config?view,
                     "data": $data
@@ -577,7 +659,7 @@ declare function dapi:get-fragment($request as map(*), $docs as node()*, $path a
                 map:merge((
                     request:get-parameter-names()[starts-with(., 'user')] ! map { substring-after(., 'user.'): request:get-parameter(., ()) },
                     map { "webcomponents": 7 }
-                ))
+                ), map { "duplicates": "use-last" })
             let $mapped :=
                 if ($request?parameters?map) then
                     let $mapFun := function-lookup(xs:QName("mapping:" || $request?parameters?map), 2)
@@ -680,14 +762,32 @@ declare function dapi:get-fragment($request as map(*), $docs as node()*, $path a
             error($errors:NOT_FOUND, "Document " || $path || " not found")
 };
 
+(:~
+ : Narrow $data to the nodes selected by the xpath request parameter.
+ :
+ : The expression is only evaluated if it is white-listed
+ : in $config:allowed-xpath (configured via defaults.allowed-xpath in config.json).
+ : As a special case, an expression of the form /id('some-id') is resolved
+ : directly without evaluation. Anything else is rejected.
+ :)
 declare %private function dapi:apply-xpath($request as map(*), $data as node()) {
-    if ($request?parameters?xpath) then
-        let $namespace := namespace-uri-from-QName(node-name(root($data)/*))
-        let $xquery := "declare default element namespace '" || $namespace || "'; $data" || $request?parameters?xpath
-        return
-            util:eval($xquery)
-    else
-        $data
+    let $xpath := normalize-space($request?parameters?xpath)
+    return
+        if ($xpath = "") then
+            $data
+        (: NCName check via cast: eXist 7 rejects the regex [\i-[:]][\c-[:]]*
+           because it misreads "[:" as a POSIX character class :)
+        else if (matches($xpath, "^/id\('[^']+'\)$")
+            and replace($xpath, "^/id\('(.*)'\)$", "$1") castable as xs:NCName) then
+            $data/id(replace($xpath, "^/id\('(.*)'\)$", "$1"))
+        else if ($xpath = $config:allowed-xpath ! normalize-space(.)) then
+            let $namespace := namespace-uri-from-QName(node-name(root($data)/*))
+            let $xquery := "declare default element namespace '" || $namespace || "'; $data" || $xpath
+            return
+                util:eval($xquery)
+        else
+            error($errors:BAD_REQUEST, "XPath expression not allowed: " || $xpath ||
+                ". Add it to defaults.allowed-xpath in config.json.")
 };
 
 declare function dapi:get-collection($data) {
@@ -803,7 +903,7 @@ declare function dapi:preview($request as map(*)) {
     let $html := $pm-config:web-transform($request?body, map { "root": $request?body, "webcomponents": 7 }, $config?odd)
     let $styles := <link rel="stylesheet" type="text/css" href="transform/{replace($config?odd, "^.*?/?([^/]+)\.odd$", "$1")}.css"/>
     return
-        dapi:postprocess($html, $styles, (), $request?parameters?base, $request?parameters?wc)
+        dapi:postprocess($html, $styles, (), $request?parameters?base, dapi:wc-param($request?parameters?wc))
 };
 
 declare function dapi:convert-docx($request as map(*)) {

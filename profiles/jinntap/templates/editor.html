@@ -92,9 +92,11 @@
     <script src="[[ $context-path ]]/resources/scripts/editor.js"></script>
     <script type="module">
         [% if $features?jinntap?version = "dev" %]
-        import { attachPublisherAssetStore } from '[[ $features?jinntap?cdn ]]/jinn-tap/src/storage/index.js';
+        import { attachPublisherAssetStore, attachLocalStore } from '[[ $features?jinntap?cdn ]]/jinn-tap/src/storage/index.js';
+        import { jinnToastConfirm } from '[[ $features?jinntap?cdn ]]/jinn-tap/src/components/jinn-toast.js';
         [% else %]
-        import { attachPublisherAssetStore } from '[[ $features?jinntap?cdn ]]@[[ $features?jinntap?version ]]/dist/storage.es.js';
+        import { attachPublisherAssetStore, attachLocalStore } from '[[ $features?jinntap?cdn ]]@[[ $features?jinntap?version ]]/dist/storage.es.js';
+        import { jinnToastConfirm } from '[[ $features?jinntap?cdn ]]@[[ $features?jinntap?version ]]/dist/jinn-toast.es.js';
         [% endif %]
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -107,6 +109,43 @@
             customElements.whenDefined('jinn-tap').then(() => {
                 const editor = document.querySelector('jinn-tap');
                 if (!editor) return;
+
+                // Attach (or re-attach) the local draft store with a given document id.
+                // Exposed on the editor element so editor.js can re-attach after
+                // a new document is saved and receives its final path.
+                editor.attachLocalDraftStore = async (documentId) => {
+                    if (editor.localStore) {
+                        editor.localStore.detach();
+                        editor.localStore = null;
+                    }
+                    try {
+                        const localStore = await attachLocalStore(editor, {
+                            documentId,
+                            onDraftAvailable: (record) => {
+                                const saved = new Date(record.updatedAt).toLocaleString();
+                                return jinnToastConfirm(
+                                    `Restore unsaved draft from ${saved}?`,
+                                    {
+                                        confirmLabel: 'Restore',
+                                        cancelLabel: 'Discard',
+                                        type: 'info',
+                                    }
+                                );
+                            },
+                            onRestore: () => {
+                                document.dispatchEvent(new CustomEvent('jinn-toast', {
+                                    detail: { message: 'Restored unsaved draft', type: 'info' },
+                                }));
+                            },
+                        });
+                        if (localStore) {
+                            editor.localStore = localStore;
+                        }
+                    } catch (err) {
+                        console.error('Local draft store unavailable', err);
+                    }
+                };
+
                 const attach = () => {
                     try {
                         attachPublisherAssetStore(editor, {
@@ -117,6 +156,7 @@
                     } catch (err) {
                         console.error('Asset store unavailable', err);
                     }
+                    editor.attachLocalDraftStore(doc || 'new-document');
                 };
                 if (editor._initialized || editor.editor) {
                     attach();

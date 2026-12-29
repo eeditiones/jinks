@@ -9,13 +9,16 @@ import module namespace pages="http://www.tei-c.org/tei-simple/pages" at "../lib
 import module namespace nav="http://www.tei-c.org/tei-simple/navigation" at "../navigation.xql";
 import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../lib/util.xql";
 
-declare namespace expath="http://expath.org/ns/pkg";
-
+(:~
+ : Ask the package repository where eXide is installed: searching the whole
+ : repository root for its expath-pkg.xml takes seconds once large data
+ : packages are installed, and this variable is evaluated on every page.
+ :)
 declare variable $page:EXIDE :=
-    let $pkg := collection(repo:get-root())//expath:package[@name = "http://exist-db.org/apps/eXide"]
+    let $name := "http://exist-db.org/apps/eXide"
     let $appLink :=
-        if ($pkg) then
-            substring-after(util:collection-name($pkg), repo:get-root())
+        if ($name = repo:list()) then
+            parse-xml(util:binary-to-string(repo:get-resource($name, "repo.xml")))//repo:target/string()
         else
             ()
     let $path := string-join((request:get-context-path(), request:get-attribute("$exist:prefix"), $appLink, "index.html"), "/")
@@ -71,18 +74,21 @@ declare %private function page:lang-from-accept-language($header as xs:string?, 
 };
 
 (:~
- : Effective UI language: non-empty lang query param (primary subtag), else
- : Accept-Language if it matches defaults/languages, else defaults.language or first default.
+ : Effective UI language: non-empty lang query param (primary subtag), else the
+ : language stored in the "lang" cookie (set by language.js when the user picks a
+ : language) if it is supported, else Accept-Language if it matches defaults/languages,
+ : else defaults.language or first default.
  :)
 declare function page:resolve-language($context as map(*)) as xs:string? {
     let $param := page:parameter($context, 'lang')
     let $supported := $context?defaults?languages?*
+    let $fromCookie := page:primary-lang(request:get-cookie-value('lang'))[. = $supported]
     let $fromHeader := page:lang-from-accept-language(request:get-header('Accept-Language'), $supported)
     return
         if (string-length(normalize-space($param)) gt 0) then
             page:primary-lang($param)
         else
-            head(($fromHeader, $context?defaults?language, $context?defaults?languages?1))
+            head(($fromCookie, $fromHeader, $context?defaults?language, $context?defaults?languages?1))
 };
 
 (:~
@@ -143,13 +149,23 @@ declare function page:content($context as map(*)) {
  : source/translation column). Pass the same expression as the pb-view.
  :)
 declare function page:content($context as map(*), $xpath as xs:string?) {
+    page:content($context, $xpath, ())
+};
+
+(:~
+ : As page:content#2, but passes additional parameters to the ODD, mirroring the
+ : <pb-param> elements of the pb-view (sent as user.* parameters by the parts API).
+ : Use this whenever the pb-view carries pb-param children which change the output,
+ : otherwise the server-side rendered fragment will differ from what pb-view would load.
+ :)
+declare function page:content($context as map(*), $xpath as xs:string?, $params as map(*)?) {
     if (exists($context?doc?content)) then
         let $fromCache := page:content-from-static($context, $xpath)
         return
             if (exists($fromCache)) then
                 $fromCache
             else
-                page:content-dynamic($context, $xpath)
+                page:content-dynamic($context, $xpath, $params)
     else
         ()
 };
@@ -202,9 +218,9 @@ declare %private function page:static-part-file($index as map(*), $context as ma
     let $root := normalize-space(page:parameter($context, 'root'))
     let $keys := (
         if ($id) then
-            page:static-key(map:merge(($baseParams, map { "id": $id })))
+            page:static-key(map:merge(($baseParams, map { "id": $id }), map { "duplicates": "use-last" }))
         else if ($root) then
-            page:static-key(map:merge(($baseParams, map { "root": $root })))
+            page:static-key(map:merge(($baseParams, map { "root": $root }), map { "duplicates": "use-last" }))
         else
             (),
         page:static-key($baseParams)
@@ -241,7 +257,7 @@ declare %private function page:static-base-params($context as map(*), $xpath as 
             },
             if (normalize-space($xpath)) then map { "xpath": $xpath } else (),
             if ($map) then map { "map": $map } else ()
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~ Sorted query-string key, same algorithm as pb-view createKey / static:compute-key. :)
@@ -294,7 +310,22 @@ declare %private function page:wrap-ssr($nodeId as item()?, $content as item()?,
 };
 
 (:~ Dynamic ODD transform path used when the static cache has no matching part. :)
-declare %private function page:content-dynamic($context as map(*), $xpath as xs:string?) {
+(:~
+ : Request parameters which pb-view forwards to the ODD. pb-view takes every
+ : parameter of the page URL into its state (see pb-view._setState) and sends
+ : it as user.<name> to the parts API, which passes it to the ODD as
+ : $parameters?<name>. Mirror this, so the server-side rendered fragment matches.
+ :)
+declare %private function page:url-parameters() as map(*) {
+    map:merge(
+        for $name in request:get-parameter-names()
+        where not($name = ("odd", "view", "columnSeparator", "xpath", "nodeId", "path", "root"))
+        return
+            map:entry($name, request:get-parameter($name, ()))
+    )
+};
+
+declare %private function page:content-dynamic($context as map(*), $xpath as xs:string?, $params as map(*)?) {
     let $view := head(($context?doc?view, $config:default-view))
     let $xml := page:fragment($context, $context?doc?content, $view, $context?doc?path, $xpath)
     return
@@ -306,7 +337,7 @@ declare %private function page:content-dynamic($context as map(*), $xpath as xs:
                     pages:get-content($xml?config, $xml?data)
             let $nodeId := util:node-id($xml?data[1])
             let $rendered := page:unwrap-body(
-                pages:process-content($content, $xml?data, $xml?config, map { "webcomponents": 7 }, ())
+                pages:process-content($content, $xml?data, $xml?config, map:merge((map { "webcomponents": 7 }, page:url-parameters(), $params), map { "duplicates": "use-last" }), ())
             )
             (: process-content collects footnotes into a sibling <div class="footnotes">
              : (wrapping everything in a content div). Split it out so the markup
@@ -461,7 +492,13 @@ declare function page:transform($nodes as node()*, $parameters as map(*)?, $odd 
             "context-path": $config:context-path, 
             "root": head(($parameters?root, $node))
         }
-    ))
+    ), map { "duplicates": "use-last" })
     return
-        $pm-config:web-transform($mapped, $params, $odd)
+        pages:process-content(
+            $mapped,
+            head(($parameters?root, $node)),
+            map { "odd": $odd },
+            $params,
+            ()
+        )
 };

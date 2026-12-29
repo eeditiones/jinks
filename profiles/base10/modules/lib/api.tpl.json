@@ -881,6 +881,9 @@
                 "description": "Update the document",
                 "tags": ["documents"],
                 "operationId": "dapi:save",
+                "x-constraints": {
+                    "groups": ["tei"]
+                },
                 "requestBody": {
                     "content": {
                         "application/xml": {
@@ -1599,7 +1602,7 @@
 						"schema": {
 							"type": "string"
 						},
-						"description": "an XPath expression to directly select a sub-part of the document, e.g. the TEI body, front or back matter, or teiHeader. Usually only makes sense in combination with `view=single`."
+						"description": "an XPath expression to directly select a sub-part of the document, e.g. the TEI body, front or back matter, or teiHeader. Usually only makes sense in combination with `view=single`. For security reasons, only expressions listed in `defaults.allowed-xpath` of the app configuration are accepted, plus `/id('...')` with a valid xml:id. Other expressions result in a 400 error."
 					},
 					{
 						"name": "map",
@@ -1923,6 +1926,11 @@
 				"requestBody": {
 					"content": {
 						"application/xml": {
+							"schema": {
+								"type": "string"
+							}
+						},
+						"text/plain": {
 							"schema": {
 								"type": "string"
 							}
@@ -2396,7 +2404,7 @@
 				"tags": ["user"],
 				"operationId": "auth:login",
 				"requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "multipart/form-data": {
                             "schema": {
@@ -2491,6 +2499,9 @@
 			"get": {
 				"summary": "Call entity extraction on a document or collection of documents",
 				"operationId": "nlp:entity-recognition",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"tags": ["nlp"],
 				"parameters": [
 					{
@@ -2539,6 +2550,9 @@
 				"summary": "Apply rule-based pattern matching",
 				"description": "Use rule-based pattern matching to find entities in a document",
 				"operationId": "nlp:pattern-recognition",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"tags": ["nlp"],
 				"parameters": [
 					{
@@ -2720,6 +2734,9 @@
 				"description": "Return status information about NER, including installed pipelines",
 				"tags": ["nlp"],
 				"operationId": "nlp:status",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"responses": {
 					"200": {
 						"description": "JSON object describing status",
@@ -2739,6 +2756,9 @@
 				"summary": "Return list of available models",
 				"tags": ["nlp"],
 				"operationId": "nlp:models",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"responses": {
 					"200": {
 						"description": "JSON array listing models",
@@ -2759,6 +2779,9 @@
 				"description": "Train an NER model based on training data, which will be generated from a given document or collection",
 				"tags": ["nlp"],
 				"operationId": "nlp:train-model",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"parameters": [
 					{
 						"name": "id",
@@ -2822,6 +2845,9 @@
 				"summary": "Return log messages for an ongoing training",
 				"tags": ["nlp"],
 				"operationId": "nlp:log",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"parameters": [
 					{
 						"name": "pid",
@@ -2896,7 +2922,7 @@
 				],
 				"operationId": "rapi:form-template",
 				"x-constraints": {
-					"group": "tei"
+					"groups": ["tei"]
 				},
 				"parameters": [
 					{
@@ -2978,6 +3004,9 @@
                 "description": "Create a copy of an authority record in the local register based on the passed JSON structure. Used by the custom authority connector.",
                 "tags": ["register"],
                 "operationId": "rapi:save-local-copy",
+                "x-constraints": {
+                    "groups": ["tei"]
+                },
                 "requestBody": {
                     "description": "JSON record providing base information for the entry",
                     "content": {
@@ -3080,7 +3109,7 @@
                 "tags": ["register"],
                 "operationId": "rapi:save",
                 "x-constraints": {
-                    "group": ["tei"]
+                    "groups": ["tei"]
                 },
 
                 "requestBody": {
@@ -3172,7 +3201,7 @@
                 "tags": ["register"],
                 "operationId": "rapi:delete",
                 "x-constraints": {
-                    "group": ["tei"]
+                    "groups": ["tei"]
                 },
                 "parameters": [
                     {
@@ -3206,7 +3235,7 @@
                 "tags": ["register"],
                 "operationId": "rapi:save",
                 "x-constraints": {
-                    "group": ["tei"]
+                    "groups": ["tei"]
                 },
 
                 "requestBody": {
@@ -3329,6 +3358,9 @@
 				"description": "Recompile ODDs",
                 "tags": ["actions"],
 				"operationId": "action:fix-odds",
+				"x-constraints": {
+					"groups": ["tei"]
+				},
 				"parameters": [],
 				"responses": {
 					"200": {

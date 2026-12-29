@@ -25,6 +25,12 @@ async function save(baseUri, editor, newFile = false) {
 
 		const json = await response.json();
 		if (json.status === "ok") {
+			// Clear the local draft: the document is now safely stored on the server
+			if (editor.localStore) {
+				editor.localStore.clear().catch((err) =>
+					console.error("Failed to clear local draft:", err),
+				);
+			}
 			document.dispatchEvent(
 				new CustomEvent("jinn-toast", {
 					detail: {
@@ -52,6 +58,12 @@ async function save(baseUri, editor, newFile = false) {
 				document.querySelector(
 					'.toolbar [aria-label="breadcrumb"] li:last-child',
 				).textContent = json.path;
+
+				// Re-attach the local draft store under the document's final path,
+				// so future drafts are associated with the correct document.
+				if (typeof editor.attachLocalDraftStore === "function") {
+					editor.attachLocalDraftStore(json.path);
+				}
 			}
 		} else {
 			document.dispatchEvent(

@@ -77,7 +77,7 @@ declare function pages:process-content($xml as node()*, $root as node()*, $confi
                 "view": $config?view,
                 "context-path": $config:context-path
             },
-            $userParams))
+            $userParams), map { "duplicates": "use-last" })
 	let $transformed := $pm-config:web-transform($xml, $params, $config?odd)
     (: When the whole document is processed (view=single), the schema's root
      : element (tei:TEI, JATS article, …) renders via behaviour="document" as a

@@ -31,7 +31,74 @@ declare function local:checkOriginWhitelist($regexes, $origin) {
         local:checkOriginWhitelist(tail($regexes), $origin)
 };
 
-if ($exist:path eq '') then
+(:~
+ : True if the request path or a query parameter contains a ".." path segment.
+ : Many endpoints build database paths from request input, so such requests are
+ : rejected up front to prevent access outside the intended collections.
+ : Only the query string is inspected: reading parameters via request:get-parameter
+ : would consume form-encoded request bodies before they reach the API.
+ :)
+declare function local:has-parent-segment() as xs:boolean {
+    let $decode := function($str as xs:string) {
+        try { xmldb:decode($str) } catch * { $str }
+    }
+    return
+        matches($decode($exist:path), "(^|/)\.\.(/|$)") or
+        (some $param in tokenize(request:get-query-string(), "&amp;")
+            satisfies matches($decode(substring-after($param, "=")), "(^|/)\.\.(/|$)"))
+};
+
+(:~
+ : True if the request is for an operation which lets the server connect to other servers.
+ : The paths are taken from the "network" property of the "api" entries in config.json. A path
+ : ending with a slash includes everything below it.
+ :)
+declare function local:needs-network() as xs:boolean {
+    let $requested := replace($exist:path, "/+", "/")
+    return
+        some $path in (
+            [% for $path in $context?api?*?network?* %]
+            "[[ $path ]]",
+            [% endfor %]
+            ()
+        )
+        satisfies
+            if (ends-with($path, "/")) then starts-with($requested, $path) else $requested = $path
+};
+
+(:~
+ : True if the query string has a parameter that makes eXist's REST server run a query
+ : or return source code. Every forward below reaches the REST server, a forward to an
+ : XQuery included, so such a request must be answered here. Names are decoded as the
+ : servlet decodes them (%5Fquery is _query). Only the query string is read: reading
+ : parameters via request:get-parameter would consume form-encoded request bodies.
+ :)
+declare function local:has-rest-param() as xs:boolean {
+    some $param in tokenize(request:get-query-string(), "&amp;")
+    satisfies (
+        let $name := substring-before($param || "=", "=")
+        return try { xmldb:decode($name) } catch * { $name }
+    ) = ("_query", "_xpath", "_xsl", "_source")
+};
+
+(:~
+ : Requests forwarded to a stored resource are limited to these methods: eXist's REST
+ : server runs a query posted to a resource as form data or as an XML query document.
+ : Other methods go to the API router.
+ :)
+declare variable $local:resource-methods := ("GET", "HEAD", "OPTIONS");
+
+if (local:has-rest-param()) then (
+    response:set-status-code(400),
+    <error>Invalid request: REST server parameters are not allowed</error>
+)
+
+else if (local:has-parent-segment()) then
+    <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
+        <forward url="{$exist:controller}/modules/lib/bad-request.xql"/>
+    </dispatch>
+
+else if ($exist:path eq '') then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <redirect url="{request:get-uri()}/"/>
     </dispatch>
@@ -43,16 +110,17 @@ else if ($exist:path eq "/") then
     </dispatch>
 
 (: static HTML page for API documentation should be served directly to make sure it is always accessible :)
-else if ($exist:path eq '/api.html') then
+else if ($exist:path eq '/api.html' and request:get-method() = $local:resource-methods) then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <forward url="{$exist:controller}/templates/api.html"/>
     </dispatch>
     
 (: static resources from the resources, transform, templates, data-static, static or odd subdirectories are directly returned :)
-else if (matches($exist:path, "^.*/(resources|transform|templates|static|[[$context?defaults?data-static]])/.*$")
+else if ((matches($exist:path, "^.*/(resources|transform|templates|static|[[$context?defaults?data-static]])/.*$")
     or matches($exist:path, "^.*/odd/.*\.css$")
     or $exist:path eq '/robots.txt'
-    or matches($exist:path, "^.*/modules/.*\.json$")) then
+    or matches($exist:path, "^.*/modules/.*\.json$"))
+    and request:get-method() = $local:resource-methods) then
     let $dir := replace($exist:path, "^.*/(resources|transform|modules|templates|static|[[$context?defaults?data-static]]|odd)/.*$", "$1")
     return
         <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
@@ -63,6 +131,11 @@ else if (matches($exist:path, "^.*/(resources|transform|templates|static|[[$cont
                 else if (contains($exist:path, "/resources/fonts/")) then
                     <set-header name="Cache-Control" value="max-age=31536000"/>
                 else (
+                    (: revalidated on every use, which eXist answers with 304 while the
+                       resource is unchanged: without a Cache-Control, browsers cache an
+                       app's scripts and styles heuristically and kept running a replaced
+                       script for hours after an update :)
+                    <set-header name="Cache-Control" value="no-cache"/>,
                     <set-header name="Access-Control-Allow-Origin" value="{$allowOrigin}"/>,
                     if ($allowOrigin = "*") then () else <set-header name="Access-Control-Allow-Credentials" value="true"/>
                 )
@@ -75,6 +148,7 @@ else if (matches($exist:path, "^.*/(resources|transform|templates|static|[[$cont
 else if (
     matches($exist:resource, "\.(png|jpg|jpeg|gif|tif|tiff|txt|mei)$", "s")
     and not(matches($exist:path, "^/+api/+"))
+    and request:get-method() = $local:resource-methods
 ) then
     <dispatch xmlns="http://exist.sourceforge.net/NS/exist">
         <forward url="{$exist:controller}/data/{$exist:path}"/>
@@ -87,8 +161,12 @@ else
             "api-odd.xql" 
         else if (matches($exist:path, "^/+api/+actions/+fix-odds$")) then
             "api-actions.xql"
-        else if (matches($exist:path, "/+tex$") or matches($exist:path, "/+api/+(?:actions/reindex|actions/file-sync)$")) then
+        (: only the LaTeX endpoint may run with dba privileges :)
+        else if (matches($exist:path, "^/+api/+document/+.+/+tex$")) then
             "api-dba.xql"
+        (: only the operations registered under "network" may let the server connect to other servers :)
+        else if (local:needs-network()) then
+            "api-network.xql"
         else 
             "api.xql"
     return

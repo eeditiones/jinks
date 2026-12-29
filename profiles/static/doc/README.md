@@ -21,6 +21,22 @@ To try this out:
 
 All files of the resulting static version will be written to a subcollection called `output` below the application root.
 
+### Network access
+
+The generator loads the pages of your application via HTTP. Since version 6.4.2, eXist-db only allows this for members of the group `dba` or `system-network`. If *Generate static* fails with a message saying that the server is not allowed to connect, an administrator has to add the user who runs the generator to this group once. For the user `tei`, execute the following query in eXide while logged in as `admin`:
+
+```xquery
+sm:add-group-member("system-network", "tei")
+```
+
+Afterwards, log out and in again as this user, and repeat *Generate static*. If `network-access-group` in eXist-db's `conf.xml` names a different group, use that name instead.
+
+Members of `system-network` can let the server connect to any address. On a public server, you may therefore want to remove the user again once the static version has been generated:
+
+```xquery
+sm:remove-group-member("system-network", "tei")
+```
+
 ## Understanding Static Generation
 
 The static profile generates HTML pages by:
@@ -168,7 +184,7 @@ Each part in the `parts` array can have the following properties:
 - `id` (string, optional): A name for the part. If not specified, `"default"` is used. Parts are available in templates via `$parts?<id>`, e.g., `$parts?default`
 - `odd` (string, optional): The ODD to use for transforming this part
 - `view` (string, optional): The view mode (`"div"`, `"page"`, or `"single"`)
-- `xpath` (string, optional): XPath expression to select specific content from the document
+- `xpath` (string, optional): XPath expression to select specific content from the document. It must also be listed in `defaults.allowed-xpath`, otherwise the API rejects it (`/id('...')` is always accepted)
 - `user.mode` (string, optional): Special processing mode (e.g., `"breadcrumb"`, `"register"`)
 
 **Example:**

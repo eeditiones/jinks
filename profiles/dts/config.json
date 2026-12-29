@@ -15,7 +15,10 @@
             "prefix": "dts",
             "id": "http://teipublisher.com/api/dts",
             "path": "dts.xql",
-            "spec": "dts-api.json"
+            "spec": "dts-api.json",
+            "network": {
+                "dts:import": "/api/dts/import"
+            }
         }
     ],
     "templating": {

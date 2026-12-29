@@ -49,7 +49,10 @@ declare function anno:merge-and-save($srcDoc as node(), $path as xs:string, $ann
         if (not($hasAccess) and request:get-method() = 'PUT') then
             error($errors:FORBIDDEN, "Not allowed to write to " || $path)
         else if ($srcDoc) then
-            let $doc := util:expand($srcDoc/*, 'add-exist-id=all')
+            (: expand-xincludes=no: an included document (an attachment) must stay an
+               xi:include, or its nodes take node ids the document's own already have, and
+               the save stores the included content in place of the include :)
+            let $doc := util:expand($srcDoc/*, 'add-exist-id=all expand-xincludes=no')
             let $map := map:merge(
                 for $annoGroup in $annotations?*
                 group by $id := $annoGroup?context
@@ -67,7 +70,13 @@ declare function anno:merge-and-save($srcDoc as node(), $path as xs:string, $ann
                 $srcDoc/(processing-instruction()|comment()),
                 $merged
             }
-            let $serialized := serialize($output, map { "indent": false() })
+            (: the includes are kept as they are: expanded here, on a document in memory,
+               their relative @href can't be resolved (and the save would store them inlined) :)
+            let $serialized := serialize($output, map {
+                "indent": false(),
+                (: an implementation-defined parameter is keyed by its QName :)
+                QName("http://exist.sourceforge.net/NS/exist", "expand-xincludes"): false()
+            })
             let $stored :=
                 if (request:get-method() = 'PUT') then
                     xmldb:store(util:collection-name($srcDoc), util:document-name($srcDoc), $serialized)
@@ -157,7 +166,7 @@ declare %private function anno:apply($node, $annotations) {
                 return
                     anno:apply($output, tail($annotations))
             else
-                let $output := anno:apply($node, xs:int($anno?start + 1), xs:int($anno?end + 1), $anno)
+                let $output := anno:apply($node, xs:integer($anno?start + 1), xs:integer($anno?end + 1), $anno)
                 return
                     anno:apply($output, tail($annotations))
 };
@@ -288,7 +297,7 @@ declare %private function anno:modify($nodes as node()*, $target as node(), $ann
                 $node
 };
 
-declare %private function anno:apply($node as node(), $startOffset as xs:int, $endOffset as xs:int, $annotation as map(*)) {
+declare %private function anno:apply($node as node(), $startOffset as xs:integer, $endOffset as xs:integer, $annotation as map(*)) {
     let $start := anno:find-offset($node, $startOffset, "start", $node instance of element(tei:note))
     let $end := anno:find-offset($node, $endOffset, "end", $node instance of element(tei:note))
     let $startAdjusted :=
@@ -330,7 +339,7 @@ declare %private function anno:find-outermost($context as node(), $node as node(
             $parent
 };
 
-declare %private function anno:find-offset($nodes as node()*, $offset as xs:int, $pos as xs:string, $isNote as xs:boolean?) {
+declare %private function anno:find-offset($nodes as node()*, $offset as xs:integer, $pos as xs:string, $isNote as xs:boolean?) {
     if (empty($nodes)) then
         ()
     else
@@ -388,7 +397,7 @@ declare %private function anno:string-length($nodes as node()*) {
  : Compute the string-length of the given node set, taking into account footnotes, choices and app,
  : which should be counted in part only or not at all.
  :)
-declare %private function anno:string-length($nodes as node()*, $length as xs:int) {
+declare %private function anno:string-length($nodes as node()*, $length as xs:integer) {
     if ($nodes) then
         let $node := head($nodes)
         let $newLength :=

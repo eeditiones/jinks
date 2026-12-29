@@ -5,13 +5,15 @@ concurrency:
   cancel-in-progress: false
 
 on:
+  # Other branches are tested through their pull request, whatever its base
+  # branch, as in build.yml.
   push:
     branches:
-      - '**'
+      - main
+      - 'release/**'
     tags:
       - v*
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 env:
@@ -26,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        EXIST_BASE: [6.4.0]
+        EXIST_BASE: [6.4.2]
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -102,7 +104,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-args: |
             PUBLISHER_VERSION=main
-            EXIST_VERSION=6.4.0
+            EXIST_VERSION=6.4.2
           builder: ${{ steps.buildx.outputs.name }}
           push: true
           sbom: true
@@ -140,7 +142,7 @@ jobs:
           context: .
           file: ./Dockerfile
           build-args: |
-            EXIST_VERSION=6.4.0
+            EXIST_VERSION=6.4.2
           load: true
           tags: jinks-server:ci
           cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache

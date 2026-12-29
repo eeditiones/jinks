@@ -15,7 +15,6 @@ import module namespace errors = "http://e-editiones.org/roaster/errors";
 
 declare namespace repo="http://exist-db.org/xquery/repo";
 declare namespace expath="http://expath.org/ns/pkg";
-declare namespace jmx="http://exist-db.org/jmx";
 declare namespace tei="http://www.tei-c.org/ns/1.0";
 
 (:~
@@ -153,12 +152,27 @@ declare variable $config:css-content-class := "content";
 declare variable $config:login-domain := "org.exist.tei-simple";
 
 (:~
- : Configuration XML for Apache FOP used to render PDF. Important here
- : are the font directories.
+ : Fonts to register with Apache FOP when rendering PDF. Empty by default, since no
+ : font files are shipped with the app. An app which supplies its own fonts in
+ : resources/fonts can list them here as maps with "file" (the file name within
+ : resources/fonts), "name" (the font family used in the XSL:FO output), "style" and
+ : "weight", for example:
+ :
+ :   map {
+ :       "file": "Junicode.ttf", "name": "Junicode",
+ :       "style": "normal", "weight": "normal"
+ :   }
+ :
+ : Entries whose file is not found in the database are silently ignored.
+ :)
+declare variable $config:fop-fonts := ();
+
+(:~
+ : Configuration XML for Apache FOP used to render PDF. Fonts are read directly from the
+ : database. Those listed in $config:fop-fonts are only registered if the app contains
+ : the files in resources/fonts.
  :)
 declare variable $config:fop-config :=
-    let $fontsDir := config:get-fonts-dir()
-    return
         <fop version="1.0">
             <!-- Strict user configuration -->
             <strict-configuration>true</strict-configuration>
@@ -173,29 +187,13 @@ declare variable $config:fop-config :=
                 <renderer mime="application/pdf">
                     <fonts>
                     {
-                        if ($fontsDir) then (
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="normal" weight="normal"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-Bold.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="normal" weight="700"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-Italic.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="italic" weight="normal"/>
-                            </font>,
-                            <font kerning="yes"
-                                embed-url="file:{$fontsDir}/Junicode-BoldItalic.ttf"
-                                encoding-mode="single-byte">
-                                <font-triplet name="Junicode" style="italic" weight="700"/>
+                        for $font in $config:fop-fonts
+                        let $path := $config:app-root || "/resources/fonts/" || $font?file
+                        where util:binary-doc-available($path)
+                        return
+                            <font kerning="yes" embed-url="xmldb:exist://{$path}" encoding-mode="single-byte">
+                                <font-triplet name="{$font?name}" style="{$font?style}" weight="{$font?weight}"/>
                             </font>
-                        ) else
-                            ()
                     }
                     </fonts>
                 </renderer>
@@ -219,6 +217,13 @@ declare variable $config:tex-temp-dir :=
     util:system-property("java.io.tmpdir");
 
 (:~
+ : Font files to embed into generated epub files, given as file names within
+ : resources/fonts. Empty by default, since no fonts are shipped with the app.
+ : Listed files which are not found in the database are skipped.
+ :)
+declare variable $config:epub-fonts := ();
+
+(:~
  : Configuration for epub files.
  :)
 declare variable $config:epub-config := function ($doc as document-node(), $langParameter as xs:string?) {
@@ -235,10 +240,10 @@ declare variable $config:epub-config := function ($doc as document-node(), $lang
             "odd": $properties?odd,
             "output-root": $config:odd-root,
             "fonts": [
-                $config:app-root || "/resources/fonts/Junicode.ttf",
-                $config:app-root || "/resources/fonts/Junicode-Bold.ttf",
-                $config:app-root || "/resources/fonts/Junicode-BoldItalic.ttf",
-                $config:app-root || "/resources/fonts/Junicode-Italic.ttf"
+                for $file in $config:epub-fonts
+                let $path := $config:app-root || "/resources/fonts/" || $file
+                where util:binary-doc-available($path)
+                return $path
             ]
         }
 };
@@ -288,6 +293,12 @@ declare variable $config:data-default := $gen:data-default;
  : documents displayed in the browsing view.
  :)
 declare variable $config:data-exclude := $gen:data-exclude;
+
+(:~
+ : XPath expressions a client may pass in the xpath parameter of the /api/parts
+ : endpoint. Any other expression is rejected.
+ :)
+declare variable $config:allowed-xpath := $gen:allowed-xpath;
 
 (:~
  : The root of the collection hierarchy containing registers data.
@@ -448,7 +459,7 @@ declare function config:default-config($docUri as xs:string?) {
             config:collection-config((), ())
     return
         if (exists($collectionConfig)) then
-            map:merge(($defaultConfig, $collectionConfig))
+            map:merge(($defaultConfig, $collectionConfig), map { "duplicates": "use-last" })
         else
             $defaultConfig
 };
@@ -463,20 +474,63 @@ declare function config:document-type($div as element()) {
             "jats"
 };
 
+(:~
+ : Collections from which documents may be loaded via config:get-document. Documents
+ : outside these collections are never returned, even if addressed by an absolute path.
+ : Extend this list if your app needs to display documents stored elsewhere.
+ :)
+declare variable $config:document-roots := distinct-values((
+    $config:data-root, $config:data-default, $config:register-root
+));
+
+(:~
+ : Filter the given documents, keeping only those stored below one of $config:document-roots.
+ :)
+declare function config:in-document-roots($docs as node()*) as node()* {
+    for $doc in $docs
+    let $uri := document-uri(root($doc))
+    where some $root in $config:document-roots satisfies
+        starts-with($uri, replace($root, "/+$", "") || "/")
+    return
+        $doc
+};
+
+(:~
+ : Load the document at $path, or return the empty sequence if there is none.
+ : doc() raises FODC0002 for a missing document on eXist 7, where callers of
+ : config:get-document expect the empty sequence.
+ :)
+declare %private function config:doc-if-available($path as xs:string) as document-node()? {
+    let $uri := xmldb:encode-uri($path)
+    return
+        if (doc-available($uri)) then doc($uri) else ()
+};
+
 declare function config:get-document($idOrName as xs:string) {
-    let $document :=
-        if ($config:address-by-id) then
-            root(collection($config:data-root)/id($idOrName))
-        else if (starts-with($idOrName, '/')) then
-            doc(xmldb:encode-uri($idOrName))
-        else
-            doc(xmldb:encode-uri($config:data-root || "/" || $idOrName))
-    return 
-        if (count($document)) then 
-            $document 
-        else 
-            (: if document not found, try to find it again in any way: by id, or by path in data-root or data-default  :)
-            head((collection($config:data-root)/id($idOrName), doc(xmldb:encode-uri($idOrName)), doc(xmldb:encode-uri($config:data-root || "/" || $idOrName)), doc(xmldb:encode-uri($config:data-default || "/" || $idOrName))))
+    (: reject relative path segments to prevent escaping the document roots :)
+    if (tokenize($idOrName, "/") = "..") then
+        ()
+    else
+        let $document :=
+            if ($config:address-by-id) then
+                root(collection($config:data-root)/id($idOrName))
+            else if (starts-with($idOrName, '/')) then
+                config:doc-if-available($idOrName)
+            else
+                config:doc-if-available($config:data-root || "/" || $idOrName)
+        let $document := config:in-document-roots($document)
+        return
+            if (exists($document)) then
+                $document
+            else
+                (: if document not found, try to find it again: by id, or by path in data-root or data-default :)
+                head(
+                    config:in-document-roots((
+                        root(collection($config:data-root)/id($idOrName)),
+                        config:doc-if-available($config:data-root || "/" || $idOrName),
+                        config:doc-if-available($config:data-default || "/" || $idOrName)
+                    ))
+                )
 };
 
 (:~
@@ -544,37 +598,53 @@ declare function config:expath-descriptor() as element(expath:package) {
     $config:expath-descriptor
 };
 
-(: Try to dynamically determine data directory by calling JMX. :)
-declare function config:get-data-dir() as xs:string? {
+(:~
+ : True if an error description says that eXist refused to let the current user access the
+ : network. Since 6.4.2, eXist only allows members of the dba group, or of the group named by
+ : network-access-group in conf.xml, to make the server connect to a URL.
+ :)
+declare function config:is-network-denied($description as xs:string?) as xs:boolean {
+    contains($description, "Permission denied: network access")
+};
+
+(:~
+ : Raise a 403 error explaining why the server may not connect to $url and what to do about it.
+ :)
+declare function config:network-denied($url as xs:string?) {
+    let $user := (sm:id()//sm:effective/sm:username, sm:id()//sm:real/sm:username)[1]/string()
+    return
+        error($errors:FORBIDDEN,
+            "The server is not allowed to connect to " || ($url, "an external resource")[1] ||
+            " on behalf of user '" || $user || "'. " ||
+            "Since eXist-db 6.4.2, only members of the dba group, or of the group named by the " ||
+            "network-access-group attribute of the xquery element in eXist's etc/conf.xml, may let the " ||
+            "server access the network. " ||
+            (if ($user = "guest") then "Please log in first. " else ()) ||
+            "An administrator can add the user to that group (system-network by default), or change " ||
+            "network-access-group to a group the user belongs to. Operations of the app itself get " ||
+            "access if they are listed under 'network' in config.json and the app was installed again " ||
+            "afterwards."
+        )
+};
+
+(:~
+ : Like http:send-request, but if eXist refuses network access for the current user, raise an
+ : error explaining what to do instead of eXist's bare "Permission denied". $href and $body are
+ : passed on only if given.
+ :)
+declare function config:send-request($request as element(http:request), $href as xs:string?,
+    $body as item()*) {
     try {
-        let $request := <http:request method="GET" href="http://localhost:{request:get-server-port()}/{request:get-context-path()}/status?c=disk"/>
-        let $response := http:send-request($request)
-        return
-            if ($response[1]/@status = "200") then
-                $response[2]//jmx:DataDirectory/string()
-            else
-                ()
+        if (exists($body)) then
+            http:send-request($request, $href, $body)
+        else if (exists($href)) then
+            http:send-request($request, $href)
+        else
+            http:send-request($request)
     } catch * {
-        ()
+        if (config:is-network-denied($err:description)) then
+            config:network-denied(($href, $request/@href/string())[1])
+        else
+            error($err:code, $err:description, $err:value)
     }
-};
-
-declare function config:get-repo-dir() {
-    let $dataDir := config:get-data-dir()
-    let $pkgRoot := $config:expath-descriptor/@abbrev || "-" || $config:expath-descriptor/@version
-    return
-        if ($dataDir) then
-            $dataDir || "/expathrepo/" || $pkgRoot
-        else
-            ()
-};
-
-
-declare function config:get-fonts-dir() as xs:string? {
-    let $repoDir := config:get-repo-dir()
-    return
-        if ($repoDir) then
-            $repoDir || "/resources/fonts"
-        else
-            ()
 };

@@ -250,19 +250,10 @@ describe('API', () => {
         const appUri = `https://e-editiones.org/apps/${appId}`
         const repoXQuery = `repo:undeploy('${appUri}'), repo:remove('${appUri}')`
 
-        cy.request({
-          method: 'GET',
-          url: 'http://localhost:8080/exist/rest/db',
-          auth: { user: 'admin', pass: '' },
-          qs: {
-            _query: repoXQuery,
-            _wrap: 'no'
-          },
-          failOnStatusCode: false
-        }).then(({ status, body }) => {
+        cy.existQuery(repoXQuery, { failOnFault: false }).then(({ fault, result }) => {
           // Cleanup may fail if app wasn't deployed, which is fine
-          if (status === 200) {
-            cy.wrap(body).should('match', /result="ok"/)
+          if (!fault) {
+            cy.wrap(result).should('match', /result="ok"/)
           }
         })
       }
@@ -429,13 +420,15 @@ describe('API', () => {
       })
     })
 
-    it('POST /api/login returns 400 when body is missing', () => {
+    // the login body is optional (modules/api.json): without one,
+    // auth:login answers for the current session
+    it('POST /api/login without a body answers for the session', () => {
       cy.request({
         method: 'POST',
         url: '/api/login',
         failOnStatusCode: false
       }).then(res => {
-        cy.wrap(res.status).should('eq', 400)
+        cy.wrap(res.status).should('eq', 200)
       })
     })
   })

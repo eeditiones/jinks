@@ -9,11 +9,10 @@ describe('TEI-Publisher Timeline', () => {
     // Setup search intercepts for pagination updates
     cy.setupSearchIntercepts()
     
-    cy.visit('/browse.html', {
-      qs: {
-        collection: Cypress.env('TIMELINE_TEST_COLLECTION') || 'demo'
-      }
-    })
+    // Without TIMELINE_TEST_COLLECTION the browse page lists the app's default
+    // collection (defaults.data-default). A collection given here is relative to it.
+    const collection = Cypress.env('TIMELINE_TEST_COLLECTION')
+    cy.visit('/browse.html', collection ? { qs: { collection } } : {})
     
     // Wait for page to stabilize
     cy.get('body').should('be.visible')

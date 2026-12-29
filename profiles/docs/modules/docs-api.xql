@@ -46,12 +46,18 @@ declare function api:lemmata($request as map(*)) {
                 "filter-rewrite": "yes",
                 "fields": "lemma"
             })]
+    (: Sort first, then group: eXist 7 returns the last tuple for every member of a group
+       when "order by" precedes "group by" in the same FLWOR expression. Grouping keeps
+       the sorted order within each group. :)
+    let $sorted :=
+        for $entry in $entries
+        order by upper-case(ft:field($entry, "lemma"))
+        return
+            $entry
     let $byLetter :=
         map:merge(
-            for $entry in $entries
-            let $term := upper-case(ft:field($entry, "lemma"))
-            order by $term
-            group by $letter := substring($term, 1, 1)
+            for $entry in $sorted
+            group by $letter := substring(upper-case(ft:field($entry, "lemma")), 1, 1)
             return
                 map:entry($letter, $entry)
         )

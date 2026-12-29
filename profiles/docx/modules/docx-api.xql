@@ -27,7 +27,7 @@ declare function docx:generate($request as map(*)) {
                     map:entry("docx-template", $config:app-root || "/" || $template)
                 else
                     ()
-            ))
+            ), map { "duplicates": "use-last" })
             let $docxData := $pm-config:docx-transform($doc, $params, $odd)
             let $binary := docx:package-to-zip($docxData)
             return (

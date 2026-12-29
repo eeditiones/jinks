@@ -3,11 +3,11 @@ xquery version "3.1";
 module namespace vapi="http://teipublisher.com/api/view";
 
 import module namespace config="http://www.tei-c.org/tei-simple/config" at "../../config.xqm";
-import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../lib/util.xql";
+import module namespace tpu="http://www.tei-c.org/tei-publisher/util" at "../util.xql";
 import module namespace errors = "http://e-editiones.org/roaster/errors";
 import module namespace tmpl="http://e-editiones.org/xquery/templates";
 import module namespace roaster="http://e-editiones.org/roaster";
-import module namespace pm-config="http://www.tei-c.org/tei-simple/pm-config" at "pm-config.xql";
+import module namespace pm-config="http://www.tei-c.org/tei-simple/pm-config" at "../../pm-config.xql";
 import module namespace page="http://teipublisher.com/ns/templates/page" at "../../templates/page.xqm";
 
 declare %private function vapi:get-template($config as map(*), $template as xs:string?) {
@@ -44,7 +44,7 @@ declare function vapi:load-config-json($request as map(*)?) {
                 "request": $request,
                 "context-path": $config:context-path
             }
-        ))
+        ), map { "duplicates": "use-last" })
 };
 
 (:~
@@ -110,7 +110,7 @@ declare function vapi:view($request as map(*)) {
                     "template": $templateName,
                     "media": if (map:contains($config, 'media')) then $config?media else ()
                 }
-            ))
+            ), map { "duplicates": "use-last" })
             return
                 tmpl:process($templateContent, $model, map {
                     "plainText": false(),
@@ -143,14 +143,15 @@ declare function vapi:handle-error($error) {
             "description": $error?description,
             "context-path": $config:context-path
         },
-        if ($error?value?code) then
+        (: the value may also be a string, e.g. the output of LaTeX :)
+        if ($error?value instance of map(*) and exists($error?value?code)) then
             map {
                 "code": $error?value?code,
                 "line": $error?value?line
             }
         else
             ()
-    ))
+    ), map { "duplicates": "use-last" })
     let $html :=
         tmpl:process($template, $model, map {
             "plainText": false(),
@@ -214,8 +215,8 @@ declare function vapi:html($request as map(*), $extConfig as map(*)?) {
             "context-path": $config:context-path
         },
         $extConfig
-    ))
-    let $context := map:merge(($config, vapi:load-context-data($config, $frontmatter)))
+    ), map { "duplicates": "use-last" })
+    let $context := map:merge(($config, vapi:load-context-data($config, $frontmatter)), map { "duplicates": "use-last" })
     return
         tmpl:process($template, $context, map {
             "plainText": false(),
@@ -278,7 +279,7 @@ declare function vapi:text($request as map(*)) {
         map {
             "context-path": $config:context-path
         }
-    ))
+    ), map { "duplicates": "use-last" })
     return
         tmpl:process($template, $config, map {
             "plainText": false(),

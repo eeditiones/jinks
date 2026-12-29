@@ -82,7 +82,7 @@
             <param name="label" value="@n"/>
         </model>
                 </elementSpec>
-                <elementSpec ident="orgName" mode="add">
+                <elementSpec ident="orgName" mode="change">
                     <model behaviour="inline" cssClass="annotation annotation-organization authority"/>
                 </elementSpec>
                 <elementSpec ident="place" mode="change">
@@ -157,7 +157,7 @@
                 <elementSpec ident="hi" mode="change">
                     <model behaviour="inline" cssClass="annotation annotation-hi" useSourceRendition="true"/>
                 </elementSpec>
-                <elementSpec ident="app" mode="add">
+                <elementSpec ident="app" mode="change">
                     <model behaviour="pass-through">
                         <param name="lem" value="lem[1]/node()"/>
                         <param name="rdg" value="string-join(  for $rdg at $p in ./rdg return (      '&quot;rdg[' || $p || ']&quot;:&quot;' || $rdg/string() || '&quot;',         '&quot;wit[' || $p || ']&quot;:&quot;' || $rdg/@wit/string() || '&quot;'     ),     ',' )"/>

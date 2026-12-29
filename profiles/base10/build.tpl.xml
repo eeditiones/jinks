@@ -120,6 +120,8 @@
                 <include name="*.map" />
             </fileset>
         </copy>
+        <copy file="${basedir}/node_modules/@teipublisher/odd-editor/dist/tei-publisher.js"
+            tofile="${app.build.dir}/resources/lib/odd-editor.js"/>
         <copy todir="${app.build.dir}/resources/i18n/common">
             <fileset dir="${basedir}/node_modules/@teipublisher/pb-components/i18n/common" />
         </copy>

@@ -82,6 +82,13 @@
             },
             "description": "List of regular expressions matching relative target paths to files, which should not be copied into the target application."
         },
+        "editable": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "List of regular expressions matching relative target paths to generated files the project may edit directly. Guidance for agents and tools, which otherwise refuse to change generated files; the generator itself ignores it. Like any changed generated file, an edited one is reported as a conflict on the next update, which keeps the local version unless resolved."
+        },
         "skipSource": {
             "type": "array",
             "items": {
@@ -221,6 +228,13 @@
                         "type": "string"
                     },
                     "description": "List of XPath expressions to exclude from the data default collection"
+                },
+                "allowed-xpath": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "XPath expressions a client may pass in the `xpath` parameter of the `/api/parts` endpoint (e.g. via the `xpath` attribute of `pb-view` or the `xpath` property of a static pagination part). Must match exactly, apart from leading/trailing whitespace. Any other expression is rejected, except `/id('...')`, which is always allowed."
                 },
                 "register-root": {
                     "type": "string",
@@ -570,6 +584,17 @@
                             "examples": [
                                 ["index.html"],
                                 ["index.html", "browse.html"]
+                            ]
+                        },
+                        "collections": {
+                            "type": "object",
+                            "description": "Restrict the sitemap to the listed collections (paths relative to the data root). The value controls what is listed: 'pages' adds every page of each document, 'document' adds only the document itself and disallows its paginated URLs in robots.txt. Collections not listed are excluded. If omitted, all documents are included with all pages.",
+                            "additionalProperties": {
+                                "type": "string",
+                                "enum": ["pages", "document"]
+                            },
+                            "examples": [
+                                {"doc": "pages", "demo": "document"}
                             ]
                         }
                     }
@@ -1281,9 +1306,13 @@
                 },
                 "templates": {
                     "type": "object",
+                    "description": "Content for blocks in generated files. A string replaces the content defined by an earlier profile, a list is added to it.",
                     "patternProperties": {
                         "^[^\\s]+$": {
-                            "type": "string"
+                            "oneOf": [
+                                { "type": "string" },
+                                { "type": "array", "items": { "type": "string" } }
+                            ]
                         }
                     }
                 }
@@ -1524,6 +1553,15 @@
                     "examples": [
                         "2.4.1"
                     ]
+                },
+                "odd-editor": {
+                    "type": "string",
+                    "description": "How to load the ODD editor (@teipublisher/odd-editor): a version number loads it from the jsDelivr CDN; 'local' uses the copy shipped with the application in resources/lib/odd-editor.js; the address of a development server (http://...) loads a development build, for testing changes to it. Empty loads the latest version from the CDN",
+                    "examples": [
+                        "0.2.0",
+                        "local",
+                        "http://localhost:8020"
+                    ]
                 }
             }
         },
@@ -1561,6 +1599,14 @@
                     "path": {
                         "type": "string",
                         "description": "Path to the XQuery module implementing the API (optional)"
+                    },
+                    "network": {
+                        "type": "object",
+                        "description": "Operations which let the server connect to other servers. Maps the operationId to the path of the endpoint. A path ending with a slash includes everything below it.",
+                        "additionalProperties": {
+                            "type": "string",
+                            "pattern": "^/api/"
+                        }
                     }
                 },
                 "anyOf": [
