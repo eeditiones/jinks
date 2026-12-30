@@ -58,6 +58,29 @@ describe('API', () => {
       })
     })
 
+    // Apps created before a profile acquired a new dependency do not list it in their configuration
+    const expandProfiles = (profiles) => cy.request({
+      method: 'POST',
+      url: '/api/expand',
+      headers: { 'content-type': 'application/json' },
+      body: { id: 'test', label: 'Test', extends: profiles }
+    }).then(res => res.body.profiles)
+
+    it('POST /api/expand adds a missing dependency before the profile which needs it', () => {
+      expandProfiles(['base10', 'theme-base10', 'annotate', 'upload'])
+        .should('deep.equal', ['base10', 'theme-base10', 'forms', 'annotate', 'upload'])
+    })
+
+    it('POST /api/expand keeps the order of dependencies which are already listed', () => {
+      expandProfiles(['base10', 'annotate', 'forms'])
+        .should('deep.equal', ['base10', 'annotate', 'forms'])
+    })
+
+    it('POST /api/expand does not enforce the features suggested by a blueprint', () => {
+      expandProfiles(['base10', 'theme-base10', 'workbench'])
+        .should('deep.equal', ['base10', 'theme-base10', 'workbench'])
+    })
+
     it('POST /api/expand returns 400 for non-object body', () => {
       cy.request({
         method: 'POST',

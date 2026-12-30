@@ -77,6 +77,8 @@ declare function generator:packaged-profile-paths($name as xs:string) as xs:stri
  : @param $config user-supplied configuration, which will overwrite the config.json in the profile
  :)
 declare function generator:process($settings as map(*)?, $config as map(*)?) {
+    (: Added dependencies also need to be recorded in the config.json of the app :)
+    let $config := generator:add-dependencies($config)
     let $context := generator:prepare($settings, $config)
     let $versionCheck :=
         if ($context?_update) then
@@ -314,20 +316,92 @@ declare %private function generator:config($settings as map(*)?, $userConfig as 
  : is written to property "profiles".
  :)
 declare function generator:extends($config as map(*)) {
-    generator:extends($config, ())
+    generator:extends(generator:add-dependencies($config), ())
+};
+
+(:~
+ : Complete the list of profiles an app is built from: if one of them depends on another feature or
+ : theme which is not in the list, it is inserted directly before the profile which needs it.
+ : This matters for apps created with an older version of Jinks, because a profile may have
+ : acquired new dependencies since then.
+ :)
+declare %private function generator:add-dependencies($config as map(*)) as map(*) {
+    if (exists($config?extends)) then
+        let $listed := generator:extended-profiles($config)
+        let $included := $listed ! generator:included-profiles(., ())
+        let $completed :=
+            fold-left($listed, (), function($result, $name) {
+                $result,
+                generator:missing-dependencies($name, ($included, $result)),
+                $name
+            })
+        return
+            map:put($config, "extends", array { $completed })
+    else
+        $config
+};
+
+(:~
+ : Find the features and themes the given profile needs, directly or indirectly, but which are not
+ : among the known ones. Each is preceded by its own dependencies.
+ :
+ : The dependencies of a blueprint are only suggestions, which users may have deselected on purpose,
+ : so they are not enforced. The base profile is likewise left for the user to choose.
+ :)
+declare %private function generator:missing-dependencies($name as xs:string, $known as xs:string*) as xs:string* {
+    let $dependencies :=
+        for $included in generator:included-profiles($name, ())
+        let $config := generator:profile-config($included)
+        where not($config?type = "blueprint")
+        return
+            $config?depends?*
+    return
+        fold-left(distinct-values($dependencies), (), function($missing, $dependency) {
+            $missing,
+            if ($dependency = ($known, $missing)
+                or not(generator:profile-config($dependency)?type = ("feature", "theme"))) then
+                ()
+            else (
+                generator:missing-dependencies($dependency, ($known, $missing, $dependency)),
+                $dependency
+            )
+        })
+};
+
+(:~
+ : Returns the name of the given profile and of all profiles it extends.
+ :)
+declare %private function generator:included-profiles($name as xs:string, $visited as xs:string*) as xs:string* {
+    if ($name = $visited) then
+        ()
+    else (
+        $name,
+        generator:extended-profiles(generator:profile-config($name))
+            ! generator:included-profiles(., ($visited, $name))
+    )
+};
+
+(:~
+ : The profiles listed in "extends", which may be an array or a single name.
+ :)
+declare %private function generator:extended-profiles($config as map(*)) as xs:string* {
+    if ($config?extends instance of array(*)) then
+        $config?extends?*
+    else
+        $config?extends
+};
+
+declare %private function generator:profile-config($name as xs:string) as map(*) {
+    generator:load-json(generator:profile-path($name) || "/config.json", map {})
 };
 
 declare %private function generator:extends($config as map(*), $profile as xs:string?) {
     if (exists($config?extends)) then
-        let $extendedProfiles :=
-            if ($config?extends instance of array(*)) then
-                $config?extends?*
-            else
-                $config?extends
+        let $extendedProfiles := generator:extended-profiles($config)
         let $extendedConfig :=
             for $extProfile in $extendedProfiles
             where not($extProfile = $profile)
-            let $profileConfig := generator:load-json(generator:profile-path($extProfile) || "/config.json", map {})
+            let $profileConfig := generator:profile-config($extProfile)
             let $profileVersion := ($profileConfig?version, "1.0.0")[1]
             let $profileChanges := $profileConfig?changes
             let $extendedProfileConfig :=
