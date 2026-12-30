@@ -1023,6 +1023,40 @@ describe('unsupported matchType conditions (#201)', () => {
 // The OpenAPI document is the profile's own contract documentation. roaster does not
 // schema-validate JSON request bodies, so nothing at runtime keeps it in sync with what the
 // handlers actually accept and return -- these assertions do.
+describe('route matching (a route must match the whole path, not just its start)', () => {
+  // Regression guard, not a stylistic one. roaster's route regex used to be unanchored, so any
+  // path merely *starting* with a declared route answered with that route's response
+  // (eeditiones/roaster#122); upstream fixed it in 2.1.1. Installing a newer roaster next to the
+  // one the base image bundles is silently ineffective - eXist keeps resolving the module URI to
+  // the bundled version - and that combination made this app answer /api/reconcile/v0.2 with the
+  // manifest instead of "no such route". Hence a behavioural assertion here rather than only a
+  // note in the release history.
+  const unmatched = ['/api/reconcile/v0.2', '/api/reconcile/nonexistent/xyz', '/api/reconcilexx']
+
+  it('does not answer paths that merely start with a declared route', () => {
+    unmatched.forEach((url) => {
+      cy.request({ url, failOnStatusCode: false }).then(({ status, headers, body }) => {
+        const type = headers['content-type'] || ''
+        expect(type, `${url} must not be answered by the manifest route`).not.to.match(
+          /reconciliation\.v1\+json/
+        )
+        if (status === 200) {
+          // the app's own HTML error page: no route matched, so no manifest body either
+          expect(type, url).to.match(/text\/html/)
+          expect(body, url).to.not.include('"versions"')
+        }
+      })
+    })
+  })
+
+  it('still accepts a trailing slash on a declared route', () => {
+    cy.request({ url: '/api/reconcile/' }).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body.versions).to.include('1.0-draft')
+    })
+  })
+})
+
 describe('the OpenAPI document describes the negotiated protocol surface', () => {
   const v1 = 'application/reconciliation.v1+json'
   const v02 = 'application/reconciliation.v0.2+json'
