@@ -901,6 +901,33 @@ describe('version negotiation (1.0-draft "Version Negotiation", #78)', () => {
     })
   })
 
+  it('a request may mirror the negotiated media type in its own Content-Type', () => {
+    // Structured syntax suffix types (RFC 6839) are parsed exactly like application/json, so a
+    // client that echoes the representation type it is asking for is not rejected with 400.
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': v1, Accept: v1 },
+      body: { queries: [{ conditions: [{ matchType: 'name', propertyValue: 'Goethe' }] }] },
+    })
+      .validateSchema(resultSchema)
+      .then(({ status, headers, body }) => {
+        expect(status).to.eq(200)
+        expect(headers['content-type']).to.include(v1)
+        expect(body.results[0].candidates).to.not.be.empty
+      })
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': `${v02}; charset=utf-8`, Accept: v02 },
+      body: { q0: { query: 'Goethe' } },
+    }).then(({ status, headers, body }) => {
+      expect(status).to.eq(200)
+      expect(headers['content-type']).to.include(v02)
+      expect(body.q0.result).to.be.an('array').that.is.not.empty
+    })
+  })
+
   it('suggest services negotiate the media type as well', () => {
     cy.api({ url: '/api/reconcile/suggest/entity', qs: { prefix: 'Goethe' }, headers: { Accept: v02 } })
       .then(({ status, headers, body }) => {

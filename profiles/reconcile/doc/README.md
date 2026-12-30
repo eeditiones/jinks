@@ -28,6 +28,47 @@ This profile only `depends` on `base10`. The **`registers` profile** (the one th
 it isn't, the same endpoint transparently falls back to a built-in ODD-based preview instead — see
 `"view"` below. There is no scenario where a shipped default requires `registers` to be present.
 
+## Protocol versions and version negotiation
+
+One endpoint serves both spec versions, and both manifests advertise
+`"versions": ["0.2", "1.0-draft"]`. Which version a JSON response is *labelled* with — and which
+manifest shape you get — is negotiated from the `Accept` header, per the 1.0-draft spec's
+"Version Negotiation" section:
+
+- `application/reconciliation.v1+json` → 1.0-draft
+- `application/reconciliation.v0.2+json` → 0.2
+
+Matching is exact: `v1` and `v1.1` are different variants, so `application/reconciliation.v1.1+json`
+is *not* served as 1.0-draft. Quality factors decide between variants the client accepts
+(`v0.2;q=0.5, v1;q=0.9` → 1.0-draft), and an `Accept` naming *only* variants the service doesn't
+implement is answered with **406** and a body listing the supported media types, rather than being
+silently downgraded.
+
+Without a reconciliation media type in `Accept`, the explicit `?version=0.2|1.0-draft` query
+parameter decides, and failing that the documented default is 1.0-draft; an `Accept` naming a
+reconciliation variant wins over `?version=`. Plain `application/json` (and `*/*`) keep receiving
+`application/json`, so a client that knows nothing about version negotiation sees no change.
+
+Every JSON response carries `Vary: Accept` (required, since the representation depends on it) and
+the negotiated `Content-Type`, plus the informational `Link: <…>; rel="profile"` and
+`Reconciliation-Version` headers. Error bodies (406, 422) are always `application/json`, not a
+protocol media type.
+
+Two things are deliberately *not* negotiated:
+
+- **The shape of a reconcile result batch follows the request body shape**, not `Accept`: a
+  0.2-style object keyed by query id gets a 0.2-style response, a 1.0-style `queries` array a
+  1.0-style one. A request whose body contradicts the negotiated version is answered
+  `application/json` rather than mislabelled — the request body, not the header, is what determines
+  how the queries were parsed.
+- `/preview` and `GET /entity/{id}` return HTML and ignore the negotiation entirely.
+
+A request may also *mirror* the negotiated type in its own `Content-Type`
+(`application/reconciliation.v1+json`): roaster parses `+json`/`+xml` structured syntax suffixes
+(RFC 6839) exactly like `application/json`, provided the route declares that plain type. This needs
+roaster **1.13.3** (1.x backport) or **2.1.5** (2.x) — older roasters reject such a request with
+`400 errors:BODY_CONTENT_TYPE`.
+
 ## Customizing it
 
 Edit `modules/reconcile-config.xql` directly in your app checkout. It's an ordinary, `jinks
@@ -248,8 +289,16 @@ How a condition affects a candidate:
 
 This logic lives in `modules/reconcile-conditions.xql` (the `reconc-cond:normalize-1.0`/
 `normalize-0.2`/`evaluate`/`matches-value` functions), not `reconcile-config.xql` — there is nothing
-to configure here beyond the `"properties"` you've likely already defined for `/extend`. A few
-things this deliberately does *not* attempt: `matchQuantifier`/`required` on an `"id"` condition
+to configure here beyond the `"properties"` you've likely already defined for `/extend`.
+
+The three `matchType` values 1.0-draft defines — `name`, `id`, `property` — are exactly the ones
+implemented here. A 1.0-draft condition using any other value (or none at all) is rejected with
+**422** and a body naming the unsupported value(s) next to the supported ones
+(`"error": "unsupported-match-type"`, `"unsupportedMatchTypes"`, `"supportedMatchTypes"`), instead
+of being silently dropped — which would answer with a misleadingly complete-looking result set.
+0.2 and form-encoded batches have no `matchType` field and are unaffected.
+
+A few things this deliberately does *not* attempt: `matchQuantifier`/`required` on an `"id"` condition
 (id lookups always mean "any of these ids"); 0.2's `type_strict: "all"` (moot given this profile's
 one-type-per-entity model — no candidate could ever belong to more than one type); `lang`/`dir`
 -scoped conditions (evaluated language-agnostically regardless); and the boost amount is a flat,
@@ -365,6 +414,14 @@ default for a spec-conformant, OpenRefine-compatible service.
 
 ## Testing
 
+- `test/xqsuite/reconcile-negotiation.xqm` — layer-1 unit tests for the `Accept` negotiation
+  (`reconc:negotiate-accept` is pure, so this needs no HTTP): variant selection, exact matching
+  (`v1` ≠ `v1.1`), q-factors and client order, `?version=` fallback, plain-JSON passthrough, and
+  which variants a 406/`application/json` representation may claim. The Cypress suite additionally
+  checks the wire-level half — `Vary: Accept`, the negotiated `Content-Type`, the `Link` and
+  `Reconciliation-Version` headers, 406 with a recovery body, the body-shape-over-Accept rule for result
+  batches, a request mirroring the type in its own `Content-Type` (`+json`, RFC 6839), and 422 for an
+  unsupported or missing `matchType`.
 - `test/cypress/e2e/api/reconcile.cy.js` — the project's main integration suite (schema-validated
   against both spec versions), exercises the shipped defaults end-to-end over HTTP.
 - `test/xqsuite/reconcile-config.xqm` — layer-1 unit tests, decoupled from HTTP: check the shipped
