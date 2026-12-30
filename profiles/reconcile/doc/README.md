@@ -64,10 +64,11 @@ Two things are deliberately *not* negotiated:
 - `/preview` and `GET /entity/{id}` return HTML and ignore the negotiation entirely.
 
 A request may also *mirror* the negotiated type in its own `Content-Type`
-(`application/reconciliation.v1+json`): roaster parses `+json`/`+xml` structured syntax suffixes
-(RFC 6839) exactly like `application/json`, provided the route declares that plain type. This needs
-roaster **1.13.3** (1.x backport) or **2.1.5** (2.x) — older roasters reject such a request with
-`400 errors:BODY_CONTENT_TYPE`.
+(`application/reconciliation.v1+json`). Both negotiated types are declared in this profile's
+`reconcile-api.tpl.json` (`requestBody.content`), so a mirrored type is accepted even on an older
+1.x roaster. Accepting *arbitrary* `+json`/`+xml` types (RFC 6839 structured syntax suffixes) on any
+route, without declaring each one, is a roaster change: **1.13.3** (1.x backport) or **2.1.5**
+(2.x). Older roasters reject an undeclared `+json` type with `400 errors:BODY_CONTENT_TYPE`.
 
 ## Customizing it
 
@@ -423,7 +424,12 @@ default for a spec-conformant, OpenRefine-compatible service.
   batches, a request mirroring the type in its own `Content-Type` (`+json`, RFC 6839), and 422 for an
   unsupported or missing `matchType`.
 - `test/cypress/e2e/api/reconcile.cy.js` — the project's main integration suite (schema-validated
-  against both spec versions), exercises the shipped defaults end-to-end over HTTP.
+  against both spec versions), exercises the shipped defaults end-to-end over HTTP. It also reads the
+  deployed `modules/reconcile-api.json` and asserts that the OpenAPI document keeps up with the
+  handlers: an `Accept` parameter on every JSON route, both negotiated media types on the 200
+  responses and in the POST request bodies, and `matchType` constrained to the values implemented.
+  Nothing enforces that at runtime (roaster does not schema-validate JSON bodies), so the test is
+  the guard.
 - `test/xqsuite/reconcile-config.xqm` — layer-1 unit tests, decoupled from HTTP: check the shipped
   defaults resolve against real register data, and separately prove the *mechanism* a custom config
   relies on (XPath-string extraction via `util:eval`, a swapped scoring function,

@@ -1019,3 +1019,72 @@ describe('unsupported matchType conditions (#201)', () => {
     })
   })
 })
+
+// The OpenAPI document is the profile's own contract documentation. roaster does not
+// schema-validate JSON request bodies, so nothing at runtime keeps it in sync with what the
+// handlers actually accept and return -- these assertions do.
+describe('the OpenAPI document describes the negotiated protocol surface', () => {
+  const v1 = 'application/reconciliation.v1+json'
+  const v02 = 'application/reconciliation.v0.2+json'
+  // baseUrl is .../exist/apps/<abbrev>; the deployed profile source sits in the REST tree.
+  const specUrl = Cypress.config('baseUrl').replace('/exist/apps/', '/exist/rest/db/apps/') + '/modules/reconcile-api.json'
+  let doc
+
+  const operations = () =>
+    Object.entries(doc.paths).flatMap(([path, item]) =>
+      Object.entries(item)
+        .filter(([method]) => method !== 'parameters')
+        .map(([method, op]) => ({ path, method, op, pathParameters: item.parameters || [] }))
+    )
+  const jsonOperations = () =>
+    operations().filter(({ op }) =>
+      Object.keys(op.responses['200'].content).some((type) => type.includes('json'))
+    )
+
+  before(() => {
+    cy.request(specUrl).its('body').then((body) => {
+      doc = body
+    })
+  })
+
+  it('documents an Accept header parameter on every JSON route', () => {
+    const ops = jsonOperations()
+    expect(ops.length).to.be.greaterThan(5)
+    ops.forEach(({ path, method, op, pathParameters }) => {
+      const names = [...pathParameters, ...(op.parameters || [])].map((p) => p.name)
+      expect(names, `${method.toUpperCase()} ${path}`).to.include('Accept')
+    })
+  })
+
+  it('lists the negotiated media types on every JSON 200 response', () => {
+    jsonOperations().forEach(({ path, method, op }) => {
+      const types = Object.keys(op.responses['200'].content)
+      expect(types, `${method.toUpperCase()} ${path}`).to.include.members([v1, v02])
+    })
+  })
+
+  it('allows a client to post the negotiated media type as its own Content-Type', () => {
+    const posts = operations().filter(({ op }) => op.requestBody?.content)
+    expect(posts.length).to.be.greaterThan(2)
+    posts.forEach(({ path, method, op }) => {
+      const types = Object.keys(op.requestBody.content)
+      expect(types, `${method.toUpperCase()} ${path}`).to.include.members([v1, v02])
+    })
+    // the form-encoded 0.2 conventions stay documented alongside
+    ;['/api/reconcile', '/api/reconcile/match'].forEach((path) => {
+      expect(Object.keys(doc.paths[path].post.requestBody.content), path).to.include(
+        'application/x-www-form-urlencoded'
+      )
+    })
+  })
+
+  it('constrains matchType to the values implemented here, and documents the 422', () => {
+    const post = doc.paths['/api/reconcile/match'].post
+    const condition = post.requestBody.content['application/json'].schema
+      .properties.queries.items.properties.conditions.items
+    expect(condition.properties.matchType.enum).to.deep.equal(['name', 'id', 'property'])
+
+    const unprocessable = post.responses['422'].content['application/json'].schema.properties
+    expect(unprocessable).to.have.keys('error', 'message', 'unsupportedMatchTypes', 'supportedMatchTypes')
+  })
+})
