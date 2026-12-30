@@ -350,6 +350,7 @@
                 CSS, FO or LaTeX as intermediate format. FO and LaTeX are disabled by default. For
                 further information refer to the <link xlink:href="documentation.xml?id=output-media">reference guide</link>.</para>
             <figure>
+                <title>Download menu</title>
                 <mediaobject>
                     <imageobject>
                         <imagedata fileref="download-menu.png"/>
@@ -1109,34 +1110,30 @@
     <section xml:id="pm-tutorial">
         <title>Changing the presentation via ODD</title>
         <para>If you followed the steps so far and opened one of the sermons, you will notice that –
-            while the default rendition of the text looks fine – some details are not quite right.
-            For example, each sermon begins with the bible passage of the day and this should stand
-            out a bit more.</para>
-        <para>We therefore need to change the ODD, <filename>barth.odd</filename>, which we created
+            while the default rendition of the text looks fine – some details may not be ideal.
+            For example, each sermon opens with the bible passage of the day and we would like it to stand
+            out more visually.</para>
+        <para>We therefore need to make changes in the ODD (<filename>barth.odd</filename>) which we created
             in the <link linkend="odd-creation">previous chapter</link>. You have the choice between writing the ODD by hand (it is TEI
             after all) or using a form-based visual ODD editor. Both approaches can be combined and
             mixed. The visual editor saves the ODD in a non-destructive way, preserving any
             information not related to the processing models. It is therefore safe to switch between
-            hand-editing the ODD and using the visual editor: the editor keeps the form and the
+            source-editing the ODD and using the visual editor: the editor keeps the form and the
             XML source in sync when you switch between the Form and Source tabs. That said, the
-            visual editor is specifically tailored to editing processing models so it will likely
+            visual editor is optimized to edit processing models so it will likely
             be the fastest and safest way to edit your ODD.</para>
         <note>
             <title>Important</title>
-            <para>If you edit the ODD XML by hand, there are some caveats you need to be aware of:
-                the visual editor will automatically check if there are existing <tag>elementSpec</tag>
-                s for a new element in any of the ODDs your ODD inherits from. When editing by hand, you
+            <para>If you edit the ODD XML source, there are some caveats you need to be aware of:
+                the visual editor will automatically check if there are existing <tag>elementSpec</tag>s 
+                for a new element in any of the ODDs your ODD inherits from. When editing by hand, you
                 need to do this yourself. It's best to always have the base <link xlink:href="odd/teipublisher.odd" role="source">
                     <filename>teipublisher.odd</filename>
-                </link> open on the side. It is located in the same collection as your odd, i.e.
+                </link> open on the side. It is located in the same collection as your odd, e.g.
                 <filename>/db/apps/tei-publisher/resources/odd</filename>. </para>
             <para>For example, to modify the element spec for <tag>dateline</tag>, check <filename>
                     teipublisher.odd</filename>, where you will find a definition already. Copy it over to
                 your ODD and start modifying it. </para>
-            <para>Pay attention to the <option>@mode</option> attribute on <tag>elementSpec</tag>.
-                You must set this to <parameter>change</parameter> if you are overwriting an <tag>elementSpec</tag>
-                which already exists in the inherited ODDs. If not, set it to
-                <parameter>add</parameter>. </para>
         </note>
         <section xml:id="pi-first-steps">
             <title>First steps</title>
@@ -1154,9 +1151,9 @@
             </mediaobject>
         </figure>
         <para>To be able to customize the display of your data it is crucial to understand its XML
-            structure well. You can check the underlying XML using the corresponding links in the
-                <guimenuitem>Download</guimenuitem> menu: you will see that the whole bible passage is
-            marked up as an <tag>epigraph</tag> with a nested <tag>cit</tag>. The actual bible text
+            structure well. You can check the underlying XML using the <guimenuitem>View/Edit XML</guimenuitem> links in the
+                <guimenuitem>Download</guimenuitem> menu. Inspecting the sermon, you will see that the whole passage is
+            marked up as an <tag>epigraph</tag> with a nested <tag>cit</tag>. The actual biblical quote
             is wrapped into a <tag>quote</tag> and the reference is encoded with a <tag>ref</tag>
             with <code>type="can"</code> and <code>subtype="bible"</code>:</para>
         <programlisting language="xml" xml:space="preserve"><![CDATA[<epigraph>
@@ -1165,9 +1162,9 @@
         <quote>Ich bin das A und das O, der Anfang und das Ende, spricht Gott der Herr, der da ist und der da war und der da kommt, der Allmächtige.</quote>
     </cit>
 </epigraph>]]></programlisting>
-        <para>First, we may want to add some space before and after the epigraph, indent the bible
+        <para>First, we may want to add some vertical space before and after the epigraph, indent the bible
             text a little and render it in italics.</para>
-        <para> To create a processing model addressing this need we have to know three things: </para>
+        <para> To create a processing model to accomplish this task, we have to know three things: </para>
         <itemizedlist>
             <listitem>
                 <para>
@@ -1182,29 +1179,27 @@
                 </para>
             </listitem>
         </itemizedlist>
-        <para>Our first processing model should be applied to the <tag>epigraph</tag>, it should
+        <para>Our first custom processing model should be applied to the <tag>epigraph</tag> element, it should
             format it as a block-level element, and we would like to add margins before and after.
             In the <guilabel>Add element…</guilabel> field at the top of the left sidebar, enter
                 <code>epigraph</code> and click the <guibutton>+</guibutton> button next to it.</para>
         <para>The definition for <tag>epigraph</tag> now appears in the main area. Where does it
             come from? It is inherited from the base ODD, <filename>teipublisher.odd</filename>:
-            the editor copied the existing rule into your ODD, marked with <option>mode</option>
-                <parameter>change</parameter>. The base ODD already contains generic rules for the
+            the existing rule was copied from it into your ODD. The base ODD already contains generic rules for the
             most common TEI elements. All TEI-related ODDs in TEI Publisher extend this.</para>
         <para>The existing model already treats <tag>epigraph</tag> as a <code>block</code> as can
             be seen in the <guilabel>behaviour</guilabel> setting. So all we need to do is to change
             the rendition to add margins.</para>
-        <para>Let's cover some key concepts of the TEI processing model first:
-                <tag>elementSpec</tag> primarily documents the structure, content, and purpose of an
-            element. It is a core element in any ODD but the schema-related functions are not
-            relevant for the discussion here. What is important for us is this is where processing
+        <para>Let's cover some key concepts of the TEI Processing Model first.
+                <tag>elementSpec</tag> documents various schema-related aspects of an element,
+            but, more importantly for our purposes, it is also where processing
             models are defined. The <parameter>@ident</parameter> attribute of the
                 <tag>elementSpec</tag> identifies the name of the element to which the spec (and
             therefore processing model) applies. </para>
         <para>An <tag>elementSpec</tag> may contain one or more <tag>model</tag> elements to specify
             the intended processing of this element. Every model maps the element to a
                 <option>behaviour</option>. A behaviour denotes an abstract transformation function
-            to be applied. The TEI guidelines currently list two dozen behaviours, e.g. paragraph,
+            to be applied. The TEI Guidelines list several standard behaviours, e.g. paragraph,
             heading, note, inline, block. The last two are the most frequently used. How exactly a
             behaviour translates into the target output media may differ depending on media features
             and design decisions. TEI Publisher tries to implement them as generically as
@@ -1214,10 +1209,10 @@
             <title>Using output renditions</title>
             <para>The processing model uses <tag>outputRendition</tag> and CSS to define visual
                 aspects. For output formats other than XML, the CSS is translated into the
-                corresponding target language. It is thus best to limit the CSS to the most common
-                typographical features, like bold, italic, color, underline etc. The general styling
+                corresponding target language. It is therefore best to limit the CSS to the simple 
+                typographical features, representing editorial conventions, like bold or italic. The precise typesetting
                 of the text should be done outside the ODD to maintain a clear separation of
-                concerns.</para>
+                concerns. The example below is therefore meant as illustration only.</para>
             <para>To add some top and bottom margin to the <tag>epigraph</tag>, expand the model
                 by clicking on its header, then click the <guibutton>+</guibutton> next to
                     <guilabel>Renditions</guilabel>. A new row appears with an input into which we
@@ -1246,15 +1241,15 @@ padding: 0 2rem;</synopsis>
             <note>
                 <para>TEI Publisher compiles the ODD into executable XQuery code. For each output media format supported, one
                     XQuery module is created as reported in the screenshot.</para>
-                <para>Eventually this process may fail, e.g. if you entered incorrect XPath
-                    expressions somewhere. In this case the message will report the failure for each
+                <para>On occassion, this process may fail, e.g. if you entered incorrect XPath
+                    expressions somewhere. In such cases, the message will report the failure for each
                     output format. It still saves the resulting XQuery code into a file with the
                     marker <code>.invalid</code> in its name, e.g.
                         <filename>barth-web.invalid.xql</filename>. If you cannot figure out your
                     mistake otherwise, it sometimes helps to open the invalid XQuery in eXide, enter
                     a space somewhere to trigger validation and look at the error message eXide
                     gives you, which is often quite helpful. Don't be afraid of the XQuery code: the
-                    mapping between the ODD and the generated XQuery is actually quite
+                    mapping between the ODD and the generated XQuery is relatively
                     straightforward.</para>
                 <para>This said, the visual ODD editor does also run syntax checks on all XPath statements and you should pay attention
                     to any fields highlighted in red to avoid running into issues.</para>
