@@ -1117,10 +1117,10 @@
             after all) or using a form-based visual ODD editor. Both approaches can be combined and
             mixed. The visual editor saves the ODD in a non-destructive way, preserving any
             information not related to the processing models. It is therefore safe to switch between
-            hand-editing the ODD and using the visual editor. Just make sure you reload the visual
-            editor view after modifying the source XML and vice versa. That said, visual editor is
-            specifically tailored to editing processing models so it will be likely the fastest and
-            safest way to edit your ODD.</para>
+            hand-editing the ODD and using the visual editor: the editor keeps the form and the
+            XML source in sync when you switch between the Form and Source tabs. That said, the
+            visual editor is specifically tailored to editing processing models so it will likely
+            be the fastest and safest way to edit your ODD.</para>
         <note>
             <title>Important</title>
             <para>If you edit the ODD XML by hand, there are some caveats you need to be aware of:
@@ -1129,7 +1129,7 @@
                 need to do this yourself. It's best to always have the base <link xlink:href="odd/teipublisher.odd" role="source">
                     <filename>teipublisher.odd</filename>
                 </link> open on the side. It is located in the same collection as your odd, i.e.
-                <filename>/db/apps/tei-publisher/odd</filename>. </para>
+                <filename>/db/apps/tei-publisher/resources/odd</filename>. </para>
             <para>For example, to modify the element spec for <tag>dateline</tag>, check <filename>
                     teipublisher.odd</filename>, where you will find a definition already. Copy it over to
                 your ODD and start modifying it. </para>
@@ -1141,9 +1141,10 @@
         <section xml:id="pi-first-steps">
             <title>First steps</title>
         <para>To open the visual editor, go to the Admin menu (which is only visible if you are
-            logged in), and select <guimenuitem>Edit ODD: barth.odd</guimenuitem>. A new tab opens,
-            showing an action panel to the left, and the title of your ODD to the right. Initially
-            your ODD will appear empty.</para>
+            logged in), and select <guimenuitem>Edit ODD: barth.odd</guimenuitem>. The editor opens
+            in a new browser tab. A toolbar across the top lets you switch between the form view
+            and the XML source, reload or save the ODD. The sidebar to the left lists the element
+            specs defined in your ODD, which initially appears empty.</para>
         <figure>
             <title>Empty ODD editor</title>
             <mediaobject>
@@ -1183,11 +1184,12 @@
         </itemizedlist>
         <para>Our first processing model should be applied to the <tag>epigraph</tag>, it should
             format it as a block-level element, and we would like to add margins before and after.
-            In the <guilabel>Add Element</guilabel> input box to the left, enter
-                <code>epigraph</code> and press on the <guibutton>+</guibutton> button.</para>
-        <para>A new tab will appear to the right, showing the existing definition for
-                <tag>epigraph</tag>. Where does it come from? It is inherited from the base ODD,
-                <filename>teipublisher.odd</filename>. It already contains generic rules for the
+            In the <guilabel>Add element…</guilabel> field at the top of the left sidebar, enter
+                <code>epigraph</code> and click the <guibutton>+</guibutton> button next to it.</para>
+        <para>The definition for <tag>epigraph</tag> now appears in the main area. Where does it
+            come from? It is inherited from the base ODD, <filename>teipublisher.odd</filename>:
+            the editor copied the existing rule into your ODD, marked with <option>mode</option>
+                <parameter>change</parameter>. The base ODD already contains generic rules for the
             most common TEI elements. All TEI-related ODDs in TEI Publisher extend this.</para>
         <para>The existing model already treats <tag>epigraph</tag> as a <code>block</code> as can
             be seen in the <guilabel>behaviour</guilabel> setting. So all we need to do is to change
@@ -1216,10 +1218,10 @@
                 typographical features, like bold, italic, color, underline etc. The general styling
                 of the text should be done outside the ODD to maintain a clear separation of
                 concerns.</para>
-            <para>To add some top and bottom margin to the <tag>epigraph</tag>, click on the
-                    <guibutton>+</guibutton> next to <guilabel>Renditions</guilabel>. This opens a
-                new input into which we can enter CSS. For the margins and padding, we can simply
-                add:</para>
+            <para>To add some top and bottom margin to the <tag>epigraph</tag>, expand the model
+                by clicking on its header, then click the <guibutton>+</guibutton> next to
+                    <guilabel>Renditions</guilabel>. A new row appears with an input into which we
+                can enter CSS. For the margins and padding, we can simply add:</para>
             <synopsis language="css">margin: 1rem 0;
 padding: 0 2rem;</synopsis>
             <figure>
@@ -1230,11 +1232,11 @@ padding: 0 2rem;</synopsis>
                     </imageobject>
                 </mediaobject>
             </figure>
-            <para>Once you're done with the change, click on the button with the disk symbol in the
-                toolbar to the left to save and compile the ODD. A pop-up will appear, reporting the
-                result of the compilation process:</para>
+            <para>Once you're done with the change, click the <guibutton>Save</guibutton> button
+                in the toolbar at the top to save and compile the ODD. A message appears in the
+                bottom right corner, reporting the result of the compilation process:</para>
             <figure>
-                <title>Pop-up displayed after saving ODD</title>
+                <title>Compile report displayed after saving the ODD</title>
                 <mediaobject>
                     <imageobject>
                         <imagedata fileref="odd-popup.png"/>
@@ -1245,7 +1247,7 @@ padding: 0 2rem;</synopsis>
                 <para>TEI Publisher compiles the ODD into executable XQuery code. For each output media format supported, one
                     XQuery module is created as reported in the screenshot.</para>
                 <para>Eventually this process may fail, e.g. if you entered incorrect XPath
-                    expressions somewhere. In this case the pop-up will report the failure for each
+                    expressions somewhere. In this case the message will report the failure for each
                     output format. It still saves the resulting XQuery code into a file with the
                     marker <code>.invalid</code> in its name, e.g.
                         <filename>barth-web.invalid.xql</filename>. If you cannot figure out your
@@ -1255,7 +1257,7 @@ padding: 0 2rem;</synopsis>
                     mapping between the ODD and the generated XQuery is actually quite
                     straightforward.</para>
                 <para>This said, the visual ODD editor does also run syntax checks on all XPath statements and you should pay attention
-                    to any red markers to avoid running into issues.</para>
+                    to any fields highlighted in red to avoid running into issues.</para>
             </note>
             <para>Switch back to the tab with the sermon text from which you opened the editor and
                 refresh the browser window to see your changes applied. In case you do not see any
@@ -1275,9 +1277,9 @@ padding: 0 2rem;</synopsis>
                             <emphasis>Reload</emphasis> button does the job.</para>
                 </listitem>
             </orderedlist>
-            <para>Instead of using the visual ODD editor, we could also work directly on the XML of
-                the ODD. You can see the XML by clicking on the <guibutton>&lt;></guibutton> toolbar
-                button to the left. For reference, our <tag>elementSpec</tag> for
+            <para>Instead of using the form-based editor, we could also work directly on the XML of
+                the ODD. You can see and edit the XML by switching to the <guilabel>Source</guilabel>
+                tab in the toolbar at the top. For reference, our <tag>elementSpec</tag> for
                     <tag>epigraph</tag> should currently look as follows:</para>
             <programlisting language="xml" xml:space="preserve"><![CDATA[<elementSpec ident="epigraph" mode="change">
     <model behaviour="block">
@@ -1292,8 +1294,8 @@ padding: 0 2rem;</synopsis>
             <title>Conditions and multiple models</title>
             <para>Next, we'd like to format the bible quote and make the text italic. If you add an
                 <tag>elementSpec</tag> for quote, you will see that it has two models by default. The first one
-                has a condition, which is reflected in the description and the corresponding XPath
-                printed in red below. Conditions allow you to distinguish uses of the same element
+                has a condition: its predicate is printed in red in the model header and can be
+                edited in the <guilabel>Predicate</guilabel> field. Conditions allow you to distinguish uses of the same element
                 in different contexts. In the given scenario, <tag>quote</tag> will be rendered
                 inline if it has a <tag>p</tag>, <tag>cell</tag> or <tag>cit</tag> ancestor.
                 Otherwise the second model outputs it as a block.</para>
@@ -1303,7 +1305,8 @@ padding: 0 2rem;</synopsis>
                 an <tag>elementSpec</tag>, only the first model matching all conditions will be
                 used. Any model after the matching one will be ignored.</para>
             <para>Since our <tag>quote</tag> is indeed located within a <tag>cit</tag> element, we
-                have to modify the first model:</para>
+                have to modify the first model: expand it by clicking on its header and add a
+                rendition with <code>font-style: italic;</code>:</para>
             <figure>
                 <title>elementSpec for <tag>quote</tag></title>
                 <mediaobject>
@@ -1313,10 +1316,14 @@ padding: 0 2rem;</synopsis>
                 </mediaobject>
             </figure>
             <para>The sermons look better now, but we still have the bible reference inlined before
-                the bible quote. We want to make this a block and center it:</para>
+                the bible quote. We want to make this a block and center it. Adding an
+                    <tag>elementSpec</tag> for <tag>ref</tag> copies the models inherited from the
+                base ODD, none of which addresses our case specifically. Since only the first
+                matching model is applied, we click <guibutton>+ model</guibutton> to add a new
+                model, which the editor inserts at the top of the list:</para>
             <procedure>
                 <step>
-                    <para>add an <tag>elementSpec</tag> for ref with behaviour <code>block</code></para>
+                    <para>set the behaviour of the new model to <code>block</code></para>
                 </step>
                 <step>
                     <para>it should be limited to canonical references, which we could express by
@@ -1370,8 +1377,9 @@ padding: 0 2rem;</synopsis>
                     <para>change the behaviour of our model to <option>link</option></para>
                 </step>
                 <step>
-                    <para>in the <guilabel>Parameters</guilabel> section, add a parameter and set
-                        its name to <code>uri</code></para>
+                    <para>in the <guilabel>Parameters</guilabel> section, click the
+                            <guibutton>+</guibutton> button to add a parameter and set its name to
+                        <code>uri</code></para>
                 </step>
                 <step>
                     <para>for the parameter value, let's create a proper URL pointing to an external
