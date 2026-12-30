@@ -3,7 +3,7 @@
     "info": {
         "version": "1.0.0",
         "title": "[[ head(($pkg?title, $label)) ]] – Reconciliation Service API",
-        "description": "OpenRefine-compatible reconciliation service (spec 0.2 and 1.0-draft)"
+        "description": "OpenRefine-compatible reconciliation service, serving both spec 0.2 and 1.0-draft from the same endpoint.\n\n**Version negotiation (1.0-draft spec § “Version Negotiation”).** Because the manifest declares support for more than one version (`versions: [\"0.2\", \"1.0-draft\"]`), every JSON route inspects the `Accept` header and serves the highest-priority compatible version:\n\n* `application/reconciliation.v1+json` → 1.0-draft\n* `application/reconciliation.v0.2+json` → 0.2\n\nMatching is exact (`v1` and `v1.1` are different variants), `q` factors break ties, and unsupported reconciliation variants alone produce **406 Not Acceptable** with a body listing the supported media types. Without a reconciliation media type, the explicit `?version=0.2|1.0-draft` query parameter wins, followed by the documented default (1.0-draft). Every JSON response carries `Vary: Accept`, the negotiated `Content-Type`, and the informational `Link` (`rel=\"profile\"`) and `Reconciliation-Version` headers. Plain `application/json` requests keep receiving `application/json`. A request may also use the negotiated representation type as its own `Content-Type` (e.g. `application/reconciliation.v1+json`): structured syntax suffix types (RFC 6839) are parsed exactly like `application/json`, so a client that mirrors the response type in its request is not rejected."
     },
     "servers": [
         {
@@ -41,9 +41,10 @@
                     {
                         "name": "version",
                         "in": "query",
-                        "description": "Force the manifest shape for a specific protocol version ('0.2' or '1.0-draft'). A single manifest cannot validate against both versions' JSON Schemas at once, so this defaults to a 1.0-draft-only manifest; pass '0.2' for a 0.2-only one.",
+                        "description": "Selects the manifest shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one (e.g. 'Accept: application/reconciliation.v0.2+json'). A single manifest document cannot validate against both versions' JSON Schemas at once, so this defaults to the 1.0-draft shape; pass '0.2' for the 0.2 shape. Both shapes advertise both versions in 'versions'.",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": ["0.2", "1.0-draft"]
                         }
                     },
                     {
@@ -63,6 +64,31 @@
                                 "schema": {
                                     "type": "object"
                                 }
+                            },
+                            "application/reconciliation.v1+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v0.2+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "supported": { "type": "array", "items": { "type": "string" } }
+                                    }
+                                }
                             }
                         }
                     }
@@ -70,16 +96,17 @@
             },
             "post": {
                 "summary": "Reconciliation query batch",
-                "description": "Accepts a batch of reconciliation queries (0.2 object-keyed shape or 1.0-draft queries-array shape) and returns matching candidates. Also accepts the classic application/x-www-form-urlencoded 'queries=<json>' form POST some 0.2 clients (incl. the local 0.2 test bench) still use, and the classic application/x-www-form-urlencoded 'extend=<json>' data-extension form POST OpenRefine's own client actually sends (see ReconciledDataExtensionJob.postExtendQuery) rather than the 1.0-draft canonical POST /extend route.",
+                "description": "Accepts a batch of reconciliation queries (0.2 object-keyed shape or 1.0-draft queries-array shape) and returns matching candidates. The response shape follows the request body shape, not the negotiated version, so existing clients keep working; the Accept header negotiates the response Content-Type (see the API description), and a 1.0-draft batch containing a condition whose matchType is not name, id or property is rejected with 422. Also accepts the classic application/x-www-form-urlencoded 'queries=<json>' form POST some 0.2 clients (incl. the local 0.2 test bench) still use, and the classic application/x-www-form-urlencoded 'extend=<json>' data-extension form POST OpenRefine's own client actually sends (see ReconciledDataExtensionJob.postExtendQuery) rather than the 1.0-draft canonical POST /extend route.",
                 "tags": ["reconcile"],
                 "operationId": "reconc:reconcile",
                 "parameters": [
                     {
                         "name": "version",
                         "in": "query",
-                        "description": "Force the response shape for a specific protocol version ('0.2' or '1.0-draft'). Only relevant for the classic form-encoded 'extend=<json>' convention above; the regular query-batch shape is inferred from the body itself.",
+                        "description": "Selects the response shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one. Only relevant for the classic form-encoded 'extend=<json>' convention above; the regular query-batch shape is inferred from the body itself.",
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "enum": ["0.2", "1.0-draft"]
                         }
                     }
                 ],
@@ -112,6 +139,30 @@
                             "application/json": {
                                 "schema": {
                                     "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A 1.0-draft query condition used a matchType this service does not support (supported: name, id, property). The body names the unsupported matchType(s).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "unsupportedMatchTypes": { "type": "array", "items": { "type": "string" } },
+                                        "supportedMatchTypes": { "type": "array", "items": { "type": "string" } }
+                                    }
                                 }
                             }
                         }
@@ -154,6 +205,30 @@
                                 }
                             }
                         }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A 1.0-draft query condition used a matchType this service does not support (supported: name, id, property). The body names the unsupported matchType(s).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "unsupportedMatchTypes": { "type": "array", "items": { "type": "string" } },
+                                        "supportedMatchTypes": { "type": "array", "items": { "type": "string" } }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -168,7 +243,7 @@
                     { "name": "prefix", "in": "query", "schema": { "type": "string" } },
                     { "name": "type", "in": "query", "schema": { "type": "string" } },
                     { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "10" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.entity.service_path, which always includes it; currently has no effect on the response shape.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.entity.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
                 ],
                 "responses": {
                     "200": {
@@ -188,7 +263,7 @@
                     { "name": "prefix", "in": "query", "schema": { "type": "string" } },
                     { "name": "type", "in": "query", "schema": { "type": "string" } },
                     { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.property.service_path, which always includes it; currently has no effect on the response shape.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.property.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
                 ],
                 "responses": {
                     "200": {
@@ -207,7 +282,7 @@
                 "parameters": [
                     { "name": "prefix", "in": "query", "schema": { "type": "string" } },
                     { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.type.service_path, which always includes it; currently has no effect on the response shape.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.type.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
                 ],
                 "responses": {
                     "200": {
@@ -226,7 +301,7 @@
                 "parameters": [
                     { "name": "kind", "in": "query", "schema": { "type": "string", "enum": ["entity", "property", "type"] } },
                     { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's flyout_service_path, which always includes it; currently has no effect on the response shape.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's flyout_service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
                 ],
                 "responses": {
                     "200": {
@@ -244,7 +319,7 @@
                 "operationId": "reconc:preview",
                 "parameters": [
                     { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's preview.url, which always includes it; currently has no effect on the response.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's preview.url, which always includes it; these routes always return HTML (they do not negotiate on Accept).", "schema": { "type": "string" } }
                 ],
                 "responses": {
                     "200": {
@@ -262,7 +337,7 @@
                 "operationId": "reconc:entity",
                 "parameters": [
                     { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's view.url, which always includes it; currently has no effect on the response.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's view.url, which always includes it; these routes always return HTML (they do not negotiate on Accept).", "schema": { "type": "string" } }
                 ],
                 "responses": {
                     "200": {
@@ -281,15 +356,15 @@
         "/api/reconcile/extend": {
             "post": {
                 "summary": "Data extension",
-                "description": "Fetches property values for a batch of entity ids (1.0-draft canonical path). The classic GET '<endpoint>?extend=...' convention is handled directly on GET /api/reconcile.",
+                "description": "Fetches property values for a batch of entity ids (1.0-draft canonical path). The response shape follows the negotiated protocol version: 'rows' is an array of {id, properties} objects in 1.0-draft, and an id-keyed object of property-id-keyed value arrays in 0.2. The classic GET '<endpoint>?extend=...' convention is handled directly on GET /api/reconcile.",
                 "tags": ["reconcile"],
                 "operationId": "reconc:extend",
                 "parameters": [
                     {
                         "name": "version",
                         "in": "query",
-                        "description": "Force the response shape for a specific protocol version ('0.2' or '1.0-draft').",
-                        "schema": { "type": "string" }
+                        "description": "Selects the response shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one.",
+                        "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] }
                     }
                 ],
                 "requestBody": {
@@ -300,6 +375,10 @@
                 "responses": {
                     "200": {
                         "description": "The data-extension response",
+                        "content": { "application/json": { "schema": { "type": "object" } } }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
                         "content": { "application/json": { "schema": { "type": "object" } } }
                     }
                 }
@@ -314,7 +393,7 @@
                 "parameters": [
                     { "name": "type", "in": "query", "schema": { "type": "string" } },
                     { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
-                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's extend.propose_properties.service_path, which always includes it; currently has no effect on the response shape.", "schema": { "type": "string" } }
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's extend.propose_properties.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
                 ],
                 "responses": {
                     "200": {

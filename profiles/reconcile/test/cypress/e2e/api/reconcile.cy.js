@@ -669,7 +669,7 @@ describe('request-size caps (production hardening)', () => {
 })
 
 // Regression coverage for a real OpenRefine run against this server that produced
-// 5 matches / 88 errors on a ~93-row column. Root
+// 5 matches / 88 errors on a ~93-row column (see README_MANUAL_TESTING.md). Root
 // cause: a single malformed entry anywhere in a batch (a blank cell serialized as
 // JSON null, or any non-object value) either crashed the *entire* HTTP request
 // with a 500, or — for the 1.0-draft array shape specifically — silently vanished
@@ -763,5 +763,232 @@ describe('malformed batch entries do not crash or misalign the batch (OpenRefine
       .validateSchema(resultSchema)
       .its('status')
       .should('eq', 200)
+  })
+})
+
+// Version negotiation (1.0-draft spec, "Version Negotiation" — reconciliation-api/specs #78)
+// and the matchType rules (reconciliation-api/specs #201). The unit-level rules of
+// reconc:negotiate-accept are covered by test/xqsuite/reconcile-negotiation.xqm; what is
+// checked here is the wire behavior: chosen version, Content-Type, Vary/Link/
+// Reconciliation-Version headers and the 406/422 status codes.
+describe('version negotiation (1.0-draft "Version Negotiation", #78)', () => {
+  let manifest10
+  let manifest02
+  let resultSchema
+
+  const v1 = 'application/reconciliation.v1+json'
+  const v02 = 'application/reconciliation.v0.2+json'
+
+  before(() => {
+    cy.fixture('schemas/1.0/manifest.json').then((s) => { manifest10 = s })
+    cy.fixture('schemas/0.2/manifest.json').then((s) => { manifest02 = s })
+    cy.fixture('schemas/1.0/reconciliation-result-batch.json').then((s) => { resultSchema = s })
+  })
+
+  it('Accept: .../v1+json selects the 1.0-draft manifest and labels the response with it', () => {
+    cy.api({ url: '/api/reconcile', headers: { Accept: v1 } })
+      .validateSchema(manifest10)
+      .then(({ status, headers, body }) => {
+        expect(status).to.eq(200)
+        expect(headers['content-type']).to.include(v1)
+        expect(headers['reconciliation-version']).to.eq('1.0')
+        expect(headers['vary']).to.include('Accept')
+        expect(headers['link']).to.include('rel="profile"')
+        // The manifest describes the *endpoint*, which serves both versions.
+        expect(body.versions).to.include.members(['0.2', '1.0-draft'])
+      })
+  })
+
+  it('Accept: .../v0.2+json selects the 0.2 manifest instead', () => {
+    cy.api({ url: '/api/reconcile', headers: { Accept: v02 } })
+      .validateSchema(manifest02)
+      .then(({ status, headers, body }) => {
+        expect(status).to.eq(200)
+        expect(headers['content-type']).to.include(v02)
+        expect(headers['reconciliation-version']).to.eq('0.2')
+        expect(headers['link']).to.include('/specs/0.2/')
+        expect(body.identifierSpace).to.be.a('string')
+        expect(body.schemaSpace).to.be.a('string')
+      })
+  })
+
+  it('q-factors decide between two acceptable variants (not their order)', () => {
+    cy.api({ url: '/api/reconcile', headers: { Accept: `${v02};q=0.5, ${v1};q=0.9` } })
+      .validateSchema(manifest10)
+      .then(({ headers }) => {
+        expect(headers['content-type']).to.include(v1)
+      })
+  })
+
+  it('only an unsupported variant is 406 with a body listing the supported media types', () => {
+    cy.api({
+      url: '/api/reconcile',
+      headers: { Accept: 'application/reconciliation.v1.1+json' },
+      failOnStatusCode: false,
+    }).then(({ status, body }) => {
+      expect(status).to.eq(406)
+      expect(body.error).to.eq('not_acceptable')
+      expect(body.supported).to.include.members([v02, v1])
+    })
+  })
+
+  it('asking explicitly for application/json keeps that media type, with Vary: Accept', () => {
+    cy.api({ url: '/api/reconcile', headers: { Accept: 'application/json' } })
+      .validateSchema(manifest10)
+      .then(({ status, headers }) => {
+        expect(status).to.eq(200)
+        expect(headers['content-type']).to.match(/^application\/json/)
+        expect(headers['vary']).to.include('Accept')
+      })
+  })
+
+  it('?version=0.2 still selects 0.2 when Accept names no reconciliation media type', () => {
+    cy.api({ url: '/api/reconcile', qs: { version: '0.2' }, headers: { Accept: '*/*' } })
+      .validateSchema(manifest02)
+      .then(({ headers }) => {
+        expect(headers['content-type']).to.include(v02)
+      })
+  })
+
+  it('an explicit reconciliation Accept overrides a conflicting ?version=', () => {
+    cy.api({ url: '/api/reconcile', qs: { version: '0.2' }, headers: { Accept: v1 } })
+      .validateSchema(manifest10)
+      .its('status')
+      .should('eq', 200)
+  })
+
+  it('POST /match echoes the negotiated 1.0-draft media type on the result batch', () => {
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json', Accept: v1 },
+      body: { queries: [{ conditions: [{ matchType: 'name', propertyValue: 'Goethe' }] }] },
+    })
+      .validateSchema(resultSchema)
+      .then(({ headers, body }) => {
+        expect(headers['content-type']).to.include(v1)
+        expect(body.results[0].candidates).to.not.be.empty
+      })
+  })
+
+  it('POST /match: a 0.2-shaped batch negotiated as 0.2 gets the 0.2 media type', () => {
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json', Accept: v02 },
+      body: { q0: { query: 'Goethe' } },
+      failOnStatusCode: false,
+    }).then(({ status, headers, body }) => {
+      expect(status).to.eq(200)
+      expect(headers['content-type']).to.include(v02)
+      expect(body.q0.result).to.be.an('array').that.is.not.empty
+    })
+  })
+
+  it('POST /match: a body contradicting the negotiated version is labelled application/json, not mislabelled', () => {
+    // A 1.0-draft queries array negotiated as v0.2: the result shape necessarily follows the
+    // request body (that is what determines how the queries are parsed), so the response must
+    // not claim to be a 0.2 representation.
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json', Accept: v02 },
+      body: { queries: [{ conditions: [{ matchType: 'name', propertyValue: 'Goethe' }] }] },
+    }).then(({ status, headers, body }) => {
+      expect(status).to.eq(200)
+      expect(headers['content-type']).to.match(/^application\/json/)
+      expect(body.results).to.be.an('array')
+    })
+  })
+
+  it('suggest services negotiate the media type as well', () => {
+    cy.api({ url: '/api/reconcile/suggest/entity', qs: { prefix: 'Goethe' }, headers: { Accept: v02 } })
+      .then(({ status, headers, body }) => {
+        expect(status).to.eq(200)
+        expect(headers['content-type']).to.include(v02)
+        expect(body.result).to.be.an('array').that.is.not.empty
+      })
+  })
+
+  it('data extension: response shape and media type follow the negotiated version', () => {
+    const query = { ids: ['kbga-actors-136'], properties: [{ id: 'gender' }] }
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/extend',
+      headers: { 'Content-Type': 'application/json', Accept: v02 },
+      body: query,
+    }).then(({ status, headers, body }) => {
+      expect(status).to.eq(200)
+      expect(headers['content-type']).to.include(v02)
+      expect(body.rows).to.be.an('object')
+      expect(body.rows['kbga-actors-136'].gender[0].str).to.eq('male')
+    })
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/extend',
+      headers: { 'Content-Type': 'application/json', Accept: v1 },
+      body: query,
+    }).then(({ headers, body }) => {
+      expect(headers['content-type']).to.include(v1)
+      expect(body.rows).to.be.an('array')
+      expect(body.rows[0].id).to.eq('kbga-actors-136')
+    })
+  })
+})
+
+describe('unsupported matchType conditions (#201)', () => {
+  before(() => {
+    cy.fixture('schemas/1.0/reconciliation-query-batch.json').then((s) => {
+      // Sanity check the spec's own enum: "fuzzy" is not a valid matchType, so the request
+      // below is exactly the "service does not support this condition" case.
+      expect(s.properties.queries.items.properties.conditions.items.properties.matchType.enum)
+        .to.have.members(['name', 'id', 'property'])
+    })
+  })
+
+  it('a 1.0-draft condition with an unknown matchType is 422, naming the unsupported value', () => {
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/reconciliation.v1+json' },
+      body: { queries: [{ conditions: [{ matchType: 'fuzzy', propertyValue: 'Goethe' }] }] },
+      failOnStatusCode: false,
+    }).then(({ status, body }) => {
+      expect(status).to.eq(422)
+      expect(body.unsupportedMatchTypes).to.include('fuzzy')
+      expect(body.supportedMatchTypes).to.have.members(['name', 'id', 'property'])
+    })
+  })
+
+  it('a condition without any matchType is rejected the same way instead of silently matching nothing', () => {
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json' },
+      body: { queries: [{ conditions: [{ propertyValue: 'Goethe' }] }] },
+      failOnStatusCode: false,
+    }).then(({ status, body }) => {
+      expect(status).to.eq(422)
+      expect(body.unsupportedMatchTypes).to.include('(missing)')
+    })
+  })
+
+  it('404/422 do not swallow the supported matchTypes: name, id and property all still match', () => {
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/match',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        queries: [
+          { conditions: [{ matchType: 'name', propertyValue: 'Goethe' }] },
+          { conditions: [{ matchType: 'id', propertyValue: 'kbga-actors-136' }] },
+          { conditions: [{ matchType: 'property', propertyId: 'gender', propertyValue: 'female', required: true }] },
+        ],
+      },
+    }).then(({ status, body }) => {
+      expect(status).to.eq(200)
+      expect(body.results).to.have.length(3)
+      body.results.forEach((r) => expect(r.candidates).to.be.an('array'))
+    })
   })
 })

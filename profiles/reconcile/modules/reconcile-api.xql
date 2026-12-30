@@ -20,6 +20,275 @@ declare namespace tei="http://www.tei-c.org/ns/1.0";
  : reconc-cond:resolve-extractor (reconcile-conditions.xql) — needed there too, for
  : evaluating property match conditions, and this module already imports that one. :)
 
+(:~
+ : Version negotiation (1.0-draft spec, "Version Negotiation" — reconciliation-api/specs #78)
+ :
+ : This service serves both protocol versions from the very same endpoint, and its manifests
+ : declare both (see $reconc:VERSIONS below). Per the spec, a service which declares support for
+ : multiple versions "MUST inspect [the Accept header] and serve the highest-priority compatible
+ : version", so every JSON route here goes through reconc:negotiate first:
+ :
+ :   0.2        <-> application/reconciliation.v0.2+json
+ :   1.0-draft  <-> application/reconciliation.v1+json
+ :
+ : The 1.0 variant's media type is the one the spec itself introduces (v1 and v1.1 are explicitly
+ : *different* variants there); the 0.2 one follows the same naming scheme, because 0.2 predates
+ : version negotiation and defines no media type of its own.
+ :
+ : Precedence (the "documented default version for unversioned requests" the spec asks for):
+ :  1. a reconciliation-specific media type in Accept selects the version; q-factors break ties,
+ :     and an exact match is required (no prefix matching, as the spec demands);
+ :  2. if Accept only lists reconciliation versions we do not serve: HTTP 406, never a silent
+ :     downgrade to a different version;
+ :  3. otherwise: the explicit ?version=0.2|1.0-draft query parameter (this profile's own
+ :     pre-negotiation convention, still used by e.g. the local 0.2 test bench and documented in
+ :     the README);
+ :  4. otherwise $reconc:VERSION-DEFAULT, the latest version.
+ :
+ : The response Content-Type only switches to the reconciliation media type when the client
+ : actually accepts it — i.e. when it named one of those types, or sent a wildcard (or no Accept
+ : header at all, which RFC 9110 defines to be equivalent to */*). A client that explicitly asks
+ : for application/json still gets exactly that, rather than 406 or an unexpected type it never
+ : listed. All JSON responses carry "Vary: Accept", because the representation does vary by it.
+ :)
+declare variable $reconc:VERSION-DEFAULT := "1.0-draft";
+
+(:~ Protocol versions served from this endpoint, in ascending order. Advertised verbatim as the
+ : manifest's "versions" field, in both the 0.2-shaped and the 1.0-draft-shaped manifest: the
+ : field describes the *endpoint*, not the shape of the particular manifest document. (Both
+ : manifest JSON Schemas only require their own version to be present in the list, so a manifest
+ : naming both validates against both — and the 1.0-draft test bench derives the protocol version
+ : from which schema validates, not from this field.) :)
+declare variable $reconc:VERSIONS := ("0.2", "1.0-draft");
+
+declare variable $reconc:MEDIA-TYPES := map {
+    "0.2": "application/reconciliation.v0.2+json",
+    "1.0-draft": "application/reconciliation.v1+json"
+};
+
+(:~ The matchType values this service implements, per the 1.0-draft spec's "Structure of a
+ : Reconciliation Query": services MUST support "name" conditions, and MUST answer with HTTP 422
+ : if a query contains a condition with a matchType they do not support (reconciliation-api/specs
+ : #201). All three are supported here; the list exists so an *unknown* type — a typo, or one
+ : introduced by a later spec revision — is rejected explicitly instead of being silently ignored.
+ : 0.2 has no matchType at all (its property conditions are {pid, v}), so this is a 1.0-only rule. :)
+declare variable $reconc:MATCH-TYPES := ("name", "id", "property");
+
+(:~ Parses an Accept header into a sequence of {type, q} maps, lower-casing the media type and
+ : applying the RFC 9110 default q=1.0. An unparsable q value falls back to 1.0 rather than
+ : erroring: a malformed Accept header must not turn into a 500. :)
+declare %private function reconc:parse-accept($header as xs:string?) as map(*)* {
+    for $part in tokenize($header, ",")
+    let $bits := tokenize($part, ";")
+    let $type := lower-case(normalize-space(head($bits)))
+    where $type != ""
+    let $q-param := head($bits[starts-with(lower-case(normalize-space(.)), "q=")])
+    let $q :=
+        if (exists($q-param)) then
+            try {
+                xs:double(normalize-space(substring-after($q-param, "=")))
+            } catch * {
+                xs:double(1)
+            }
+        else
+            xs:double(1)
+    return map { "type": $type, "q": $q }
+};
+
+declare %private function reconc:is-reconciliation-media-type($type as xs:string) as xs:boolean {
+    matches($type, "^application/reconciliation\.[a-z0-9][a-z0-9.+-]*\+json$")
+};
+
+(:~ Exact media-type-to-version lookup (no prefix/fuzzy matching: the spec requires v1 and v1.1,
+ : for instance, to be treated as different variants). :)
+declare %private function reconc:version-from-media-type($type as xs:string) as xs:string? {
+    let $type := lower-case(normalize-space($type))
+    return
+        for $version in $reconc:VERSIONS
+        where lower-case($reconc:MEDIA-TYPES?($version)) = $type
+        return $version
+};
+
+(:~ Reads the two negotiation inputs off the HTTP request and delegates to
+ : reconc:negotiate-accept. :)
+declare %private function reconc:negotiate($request as map(*)) as map(*) {
+    reconc:negotiate-accept(
+        head((request:get-header("accept"), request:get-header("Accept"))),
+        $request?parameters?version
+    )
+};
+
+(:~ Pure version negotiation: given an Accept header value (or the empty sequence) and the
+ : explicit ?version= parameter (or the empty sequence), resolves the protocol version — see the
+ : long comment on $reconc:VERSION-DEFAULT above for the precedence rules. Returns either
+ : {version, media-type, acceptable, negotiated} or {not-acceptable: true()}.
+ :
+ : Kept separate from reconc:negotiate (which only reads the request headers) so that XQSuite can
+ : exercise every rule without an HTTP request — see test/xqsuite/reconcile-negotiation.xqm.
+ :
+ : "acceptable" is the list of reconciliation media types the client would accept for a
+ : representation (wildcards and an absent Accept expanded, q=0 excluded). reconc:representation
+ : uses it to label a response whose body version is fixed by something other than Accept.
+ :)
+declare function reconc:negotiate-accept($accept as xs:string?, $version-param as xs:string?) as map(*) {
+    let $entries := reconc:parse-accept($accept)
+    (: Reconciliation-specific types the client actually wants (q=0 means "not acceptable",
+     : so those are excluded here rather than negotiated for). :)
+    let $requested := $entries[reconc:is-reconciliation-media-type(?type)][?q > 0]
+    let $supported :=
+        for $entry in $requested
+        let $version := reconc:version-from-media-type($entry?type)
+        where exists($version)
+        return map { "version": $version, "media-type": $reconc:MEDIA-TYPES?($version), "q": $entry?q }
+    let $acceptable :=
+        for $version in $reconc:VERSIONS
+        let $type := lower-case($reconc:MEDIA-TYPES?($version))
+        where empty($entries) or
+            (some $entry in $entries satisfies (
+                $entry?q > 0 and ($entry?type = $type or $entry?type = ("*/*", "application/*"))
+            ))
+        return $type
+    (: Reconciliation types the client explicitly refused with q=0, and whether any plain-JSON
+     : representation is still acceptable — together these decide between "fall back to
+     : application/json" and a genuine 406. :)
+    let $rejected := $entries[reconc:is-reconciliation-media-type(?type)][?q = 0]
+    let $json-acceptable :=
+        empty($entries) or (some $entry in $entries satisfies (
+            $entry?q > 0 and $entry?type = ("application/json", "application/*", "*/*")
+        ))
+    return
+        if (exists($supported)) then
+            let $max-q := max($supported?q)
+            let $best := head($supported[?q = $max-q])
+            return map {
+                "version": $best?version,
+                "media-type": $best?media-type,
+                "acceptable": array { $acceptable },
+                "negotiated": true()
+            }
+        else if (exists($requested) or (exists($rejected) and not($json-acceptable))) then
+            (: only reconciliation versions we do not serve (or only q=0-rejected ones) were
+             : acceptable, and the client did not fall back to plain JSON either :)
+            map { "not-acceptable": true() }
+        else
+            let $version :=
+                if ($version-param = $reconc:VERSIONS) then
+                    $version-param
+                else
+                    $reconc:VERSION-DEFAULT
+            let $accepts-any-type :=
+                empty($entries) or (some $entry in $entries satisfies $entry?type = ("*/*", "application/*"))
+            return map {
+                "version": $version,
+                (: an explicit reconciliation media type, or a wildcard (incl. no Accept at all):
+                 : we may label the response with its protocol variant. Explicitly asking for
+                 : application/json, on the other hand, means exactly that. :)
+                "media-type": if ($accepts-any-type) then $reconc:MEDIA-TYPES?($version) else "application/json",
+                "acceptable": array { $acceptable },
+                "negotiated": false()
+            }
+};
+
+(:~ Content negotiation for a representation whose protocol version is *not* chosen by Accept —
+ : the reconciliation result batch is shaped after the request body (a 1.0-draft queries array or
+ : a 0.2 object-keyed/form-encoded batch), not after the negotiated version. Label such a response
+ : with that version's media type only when the client accepts it; otherwise "application/json" is
+ : the honest, universally acceptable answer. Overriding the version here (rather than re-using
+ : $neg?media-type) keeps Content-Type consistent with what is actually in the body. :)
+declare %private function reconc:representation($neg as map(*), $version as xs:string) as map(*) {
+    let $type := $reconc:MEDIA-TYPES?($version)
+    return map {
+        "version": $version,
+        "media-type": if ($type = $neg?acceptable?*) then $type else "application/json"
+    }
+};
+
+declare %private function reconc:profile-uri($version as xs:string) as xs:string {
+    if ($version = "0.2") then
+        "https://reconciliation-api.github.io/specs/0.2/"
+    else
+        "https://reconciliation-api.github.io/specs/1.0/"
+};
+
+(:~ The variant name for the informational Reconciliation-Version header — the version without
+ : its "-draft" qualifier, matching the spec's own example (Reconciliation-Version: 1.0). :)
+declare %private function reconc:variant-name($version as xs:string) as xs:string {
+    if ($version = "0.2") then "0.2" else "1.0"
+};
+
+(:~ Headers every JSON response carries. "Vary: Accept" is the one the spec makes mandatory once
+ : a service negotiates on Accept. Link rel="profile" and Reconciliation-Version are optional
+ : (§ "Services MAY additionally include…"), but cheap and useful in a proxy log. :)
+declare %private function reconc:negotiation-headers($neg as map(*)) as map(*) {
+    map {
+        "Vary": "Accept",
+        "Link": "<" || reconc:profile-uri($neg?version) || '>; rel="profile"',
+        "Reconciliation-Version": reconc:variant-name($neg?version)
+    }
+};
+
+(:~ Wraps a handler's response body: 200, the negotiated Content-Type (either the reconciliation
+ : media type for the selected variant, or plain application/json when that is all the client
+ : accepts) and the negotiation headers. :)
+declare %private function reconc:json-response($neg as map(*), $body as item()*) as map(*) {
+    router:response(200, $neg?media-type, $body, reconc:negotiation-headers($neg))
+};
+
+(:~ HTTP 406 for clients that only list reconciliation versions this service does not serve —
+ : the spec prefers this over silently downgrading to another version. The body lists the
+ : supported media types, as suggested ("a response body that helps recovery"). :)
+declare %private function reconc:not-acceptable-response() as map(*) {
+    router:response(406, "application/json", map {
+        "error": "not_acceptable",
+        "message": "This service only serves the reconciliation protocol versions " ||
+            string-join($reconc:VERSIONS, ", ") || ".",
+        "supported": array { for $version in $reconc:VERSIONS return $reconc:MEDIA-TYPES?($version) }
+    }, map {
+        "Vary": "Accept",
+        "Cache-Control": "no-store"
+    })
+};
+
+(:~ Unsupported matchType values used anywhere in a 1.0-draft query batch, in document order
+ : (see $reconc:MATCH-TYPES). Empty when every condition uses a matchType we implement. :)
+declare %private function reconc:unsupported-match-types($body as item()*) as xs:string* {
+    let $queries := if ($body instance of map(*)) then $body?queries else ()
+    where $queries instance of array(*)
+    for $i in 1 to array:size($queries)
+    let $query := $queries($i)
+    where $query instance of map(*)
+    let $conditions := $query?conditions
+    where $conditions instance of array(*)
+    for $j in 1 to array:size($conditions)
+    let $condition := $conditions($j)
+    where $condition instance of map(*)
+    let $match-type := $condition?matchType
+    let $supported := ($match-type instance of xs:anyAtomicType) and ($match-type = $reconc:MATCH-TYPES)
+    where not($supported)
+    return
+        if ($match-type instance of xs:anyAtomicType) then string($match-type) else "(missing)"
+};
+
+(:~ HTTP 422 for a 1.0-draft batch containing conditions with a matchType this service does not
+ : support (spec: "MUST respond to reconciliation queries containing such unsupported conditions
+ : with an HTTP 422 error (Unprocessable Content) and a body specifying the unsupported
+ : matchType"). Note this is *not* about id/property conditions — those are implemented; it only
+ : triggers for values outside name|id|property, which the query schema does not allow today, so
+ : this is forward compatibility plus a clear error instead of silently matching nothing. :)
+declare %private function reconc:unprocessable-response($neg as map(*), $unsupported as xs:string*) as map(*) {
+    let $unsupported := distinct-values($unsupported)
+    return
+        router:response(422, "application/json", map {
+            "error": "unsupported-match-type",
+            "message": "Unsupported matchType(s) in reconciliation query conditions: " ||
+                string-join($unsupported, ", ") || ". Supported: " ||
+                string-join($reconc:MATCH-TYPES, ", ") || ".",
+            "unsupportedMatchTypes": array { $unsupported },
+            "supportedMatchTypes": array { $reconc:MATCH-TYPES }
+        }, reconc:negotiation-headers($neg))
+};
+
+
 (:~ All registered entities for a reconciliation type id, e.g. "person". :)
 declare %private function reconc:entities($type-id as xs:string) as element()* {
     let $type-def := $reconc-config:TYPES?($type-id)
@@ -303,26 +572,34 @@ declare %private function reconc:base-url($request as map(*)) as xs:string {
  : A single manifest cannot simultaneously satisfy both the 0.2 and 1.0-draft JSON
  : Schemas: 0.2 requires identifierSpace/schemaSpace while 1.0-draft requires a
  : "view" object, and the "suggest" sub-object has incompatible shapes (booleans
- : vs. service-definition objects) between the two. The default (no ?version)
- : manifest is 1.0-draft-only; pass ?version=0.2 to get a 0.2-only manifest. The
- : local reconciliation-api testbench determines the protocol version purely by
- : checking which schema the fetched manifest validates against, so point it at
- : the plain endpoint for a 1.0-draft run and at "?version=0.2" for a 0.2 run.
+ : vs. service-definition objects) between the two. So the manifest *document* comes
+ : in two shapes, selected by the negotiated protocol version: the 1.0-draft shape
+ : by default, the 0.2 shape for "?version=0.2" or "Accept: application/reconciliation.v0.2+json"
+ : (see reconc:negotiate). Both shapes' "versions" field names both versions, because
+ : the endpoint itself serves both. The local reconciliation-api testbench determines
+ : the protocol version purely by checking which schema the fetched manifest validates
+ : against, so point it at the plain endpoint for a 1.0-draft run and at
+ : "?version=0.2" for a 0.2 run.
  :)
 declare function reconc:manifest($request as map(*)) {
-    let $extend-param := $request?parameters?extend
+    let $neg := reconc:negotiate($request)
     return
-        if (exists($extend-param) and normalize-space($extend-param) != "") then
-            (: Classic (pre-1.0) data-extension convention: GET the service root with an
-             : "extend" query parameter, still used by the local reconciliation test bench's
-             : data-extension tab. See reconc:extend. :)
-            reconc:extend-response(parse-json($extend-param), $request?parameters?version)
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
         else
-            reconc:manifest-response($request)
+            let $extend-param := $request?parameters?extend
+            return
+                if (exists($extend-param) and normalize-space($extend-param) != "") then
+                    (: Classic (pre-1.0) data-extension convention: GET the service root with an
+                     : "extend" query parameter, still used by the local reconciliation test bench's
+                     : data-extension tab. See reconc:extend. :)
+                    reconc:json-response($neg, reconc:extend-response(parse-json($extend-param), $neg?version))
+                else
+                    reconc:json-response($neg, reconc:manifest-body($request, $neg))
 };
 
-declare %private function reconc:manifest-response($request as map(*)) {
-    let $version := $request?parameters?version
+declare %private function reconc:manifest-body($request as map(*), $neg as map(*)) as map(*) {
+    let $version := $neg?version
     let $base := reconc:base-url($request)
     let $default-types := array {
         map:for-each($reconc-config:TYPES, function($id, $def) { map { "id": $id, "name": $def?name } })
@@ -330,7 +607,7 @@ declare %private function reconc:manifest-response($request as map(*)) {
     return
         if ($version = "0.2") then
             map {
-                "versions": ["0.2"],
+                "versions": array { $reconc:VERSIONS },
                 "name": "TEI Publisher Reconciliation Service",
                 "identifierSpace": "https://teipublisher.com/register/id/",
                 "schemaSpace": "https://teipublisher.com/register/schema/",
@@ -338,8 +615,9 @@ declare %private function reconc:manifest-response($request as map(*)) {
                 (: Every sub-service URL below carries "?version=0.2" explicitly, even
                  : though none of these particular endpoints currently behave any
                  : differently with or without it (their response schemas are identical
-                 : supersets between 0.2 and 1.0-draft — compare the schemas published at
-                 : https://github.com/reconciliation-api/specs). Since this profile serves both
+                 : supersets between 0.2 and 1.0-draft — compare the schemas published
+                 : at https://reconciliation-api.github.io/specs/ for both versions).
+                 : Since this profile serves both
                  : protocol versions from the very same routes, distinguished only by this
                  : query parameter, a strict
                  : 0.2 client that resolves every URL from the 0.2 manifest it just fetched
@@ -374,7 +652,7 @@ declare %private function reconc:manifest-response($request as map(*)) {
             }
         else
             map {
-                "versions": ["1.0-draft"],
+                "versions": array { $reconc:VERSIONS },
                 "name": "TEI Publisher Reconciliation Service",
                 "view": map {
                     "url": $base || "/entity/{{id}}"
@@ -483,42 +761,59 @@ declare %private function reconc:reconcile-0.2($query-map as map(*)) as map(*) {
  : POST /api/reconcile and POST /api/reconcile/match (alias expected by the
  : 1.0-draft test bench, which always posts to "<endpoint>/match").
  :
- : The request shape (not a version parameter) determines which protocol is
- : used: a "queries" array of {conditions:[...]} objects is the 1.0-draft
- : shape; a "queries" object (or the request body itself, per the strict 0.2
- : spec) keyed by arbitrary query ids with {query, type, limit} fields is 0.2.
+ : The request shape determines which protocol's *response* shape is used: a
+ : "queries" array of {conditions:[...]} objects is the 1.0-draft shape; a
+ : "queries" object (or the request body itself, per the strict 0.2 spec) keyed
+ : by arbitrary query ids with {query, type, limit} fields is 0.2. So this route
+ : never *rejects* a request because of a negotiated version mismatch — existing
+ : clients (OpenRefine sends 0.2 shape without any negotiation; the 1.0-draft test
+ : bench posts an array) keep working unchanged, and what Accept negotiates here is
+ : the response's Content-Type plus the 422 matchType rule below, which only exists
+ : in 1.0-draft (0.2 has no matchType at all).
+ :
+ : A 1.0-draft batch containing a condition whose matchType this service does not
+ : support is answered with HTTP 422 and a body naming the unsupported value, as the
+ : spec requires (see reconc:unprocessable-response and $reconc:MATCH-TYPES).
  :)
 declare function reconc:reconcile($request as map(*)) {
-    let $raw-body := $request?body
+    let $neg := reconc:negotiate($request)
     return
-        (: application/x-www-form-urlencoded body {"extend": "<json string>"} — the classic
-         : data-extension convention OpenRefine's own Java client actually uses (POST to the
-         : base endpoint with a form field named "extend"), distinct from the 1.0-draft
-         : canonical POST /extend route with a JSON body. Confirmed against OpenRefine's
-         : ReconciledDataExtensionJob.postExtendQuery, which does exactly this — POSTs
-         : name="extend" to the plain reconciliation endpoint, not to "/extend". Without this
-         : check the form body was falling through to reconc:reconcile-0.2 and being
-         : misinterpreted as a batch of one bogus query keyed "extend", silently producing a
-         : nonsense 200 response instead of real property values — which is what surfaced in
-         : OpenRefine as "Preview: Error" and a data-extension job that never finished. :)
-        if ($raw-body?extend instance of xs:string) then
-            reconc:extend-response(parse-json($raw-body?extend), $request?parameters?version)
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
         else
-            let $body :=
-                (: application/x-www-form-urlencoded: body is {"queries": "<json string>"} —
-                 : the classic OpenRefine 0.2 wire format still used by the local 0.2 test
-                 : bench. :)
-                if ($raw-body?queries instance of xs:string) then
-                    map { "queries": parse-json($raw-body?queries) }
-                else
-                    $raw-body
+            let $raw-body := $request?body
             return
-                if (map:contains($body, "queries") and $body?queries instance of array(*)) then
-                    reconc:reconcile-1.0($body)
-                else if (map:contains($body, "queries")) then
-                    reconc:reconcile-0.2($body?queries)
+                (: application/x-www-form-urlencoded body {"extend": "<json string>"} — the classic
+                 : data-extension convention OpenRefine's own Java client actually uses (POST to the
+                 : base endpoint with a form field named "extend"), distinct from the 1.0-draft
+                 : canonical POST /extend route with a JSON body. Confirmed against OpenRefine's
+                 : ReconciledDataExtensionJob.postExtendQuery, which does exactly this — POSTs
+                 : name="extend" to the plain reconciliation endpoint, not to "/extend". Without this
+                 : check the form body was falling through to reconc:reconcile-0.2 and being
+                 : misinterpreted as a batch of one bogus query keyed "extend", silently producing a
+                 : nonsense 200 response instead of real property values — which is what surfaced in
+                 : OpenRefine as "Preview: Error" and a data-extension job that never finished. :)
+                if ($raw-body?extend instance of xs:string) then
+                    reconc:json-response($neg, reconc:extend-response(parse-json($raw-body?extend), $neg?version))
                 else
-                    reconc:reconcile-0.2($body)
+                    let $body :=
+                        (: application/x-www-form-urlencoded: body is {"queries": "<json string>"} —
+                         : the classic OpenRefine 0.2 wire format still used by the local 0.2 test
+                         : bench. :)
+                        if ($raw-body?queries instance of xs:string) then
+                            map { "queries": parse-json($raw-body?queries) }
+                        else
+                            $raw-body
+                    let $unsupported-match-types := reconc:unsupported-match-types($body)
+                    return
+                        if (exists($unsupported-match-types)) then
+                            reconc:unprocessable-response($neg, $unsupported-match-types)
+                        else if (map:contains($body, "queries") and $body?queries instance of array(*)) then
+                            reconc:json-response(reconc:representation($neg, "1.0-draft"), reconc:reconcile-1.0($body))
+                        else if (map:contains($body, "queries")) then
+                            reconc:json-response(reconc:representation($neg, "0.2"), reconc:reconcile-0.2($body?queries))
+                        else
+                            reconc:json-response(reconc:representation($neg, "0.2"), reconc:reconcile-0.2($body))
 };
 
 (:~
@@ -526,22 +821,27 @@ declare function reconc:reconcile($request as map(*)) {
  : GET /api/reconcile/suggest/entity?prefix=...&type=...&limit=...
  :)
 declare function reconc:suggest-entity($request as map(*)) {
-    let $prefix := $request?parameters?prefix
-    let $types := reconc:normalize-types($request?parameters?type)
-    let $limit := reconc:safe-limit($request?parameters?limit, 10)
-    let $candidates := reconc:candidates($types, map { "name": $prefix, "ids": (), "properties": [] }, $limit, map {})
+    let $neg := reconc:negotiate($request)
     return
-        map {
-            "result": array {
-                for $c in $candidates
-                return
-                    map {
-                        "id": $c?id,
-                        "name": $c?name,
-                        "notable": [ map { "id": $c?type-id, "name": $reconc-config:TYPES?($c?type-id)?name } ]
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            let $prefix := $request?parameters?prefix
+            let $types := reconc:normalize-types($request?parameters?type)
+            let $limit := reconc:safe-limit($request?parameters?limit, 10)
+            let $candidates := reconc:candidates($types, map { "name": $prefix, "ids": (), "properties": [] }, $limit, map {})
+            return
+                reconc:json-response($neg, map {
+                    "result": array {
+                        for $c in $candidates
+                        return
+                            map {
+                                "id": $c?id,
+                                "name": $c?name,
+                                "notable": [ map { "id": $c?type-id, "name": $reconc-config:TYPES?($c?type-id)?name } ]
+                            }
                     }
-            }
-        }
+                })
 };
 
 (:~ All {id, name, value, type-id} properties across all types, or just for one type id if given.
@@ -568,15 +868,20 @@ declare %private function reconc:properties-for-type($type-id as xs:string?) as 
  : GET /api/reconcile/suggest/property?prefix=...&type=...&limit=...
  :)
 declare function reconc:suggest-property($request as map(*)) {
-    let $prefix := reconc:normalize-text($request?parameters?prefix)
-    let $type := $request?parameters?type
-    let $limit := reconc:safe-limit($request?parameters?limit, 20)
-    let $matches :=
-        for $p in reconc:properties-for-type($type)
-        where $prefix eq "" or contains(reconc:normalize-text($p?id), $prefix) or contains(reconc:normalize-text($p?name), $prefix)
-        return map { "id": $p?id, "name": $p?name }
+    let $neg := reconc:negotiate($request)
     return
-        map { "result": array { subsequence($matches, 1, max(($limit, 0))) } }
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            let $prefix := reconc:normalize-text($request?parameters?prefix)
+            let $type := $request?parameters?type
+            let $limit := reconc:safe-limit($request?parameters?limit, 20)
+            let $matches :=
+                for $p in reconc:properties-for-type($type)
+                where $prefix eq "" or contains(reconc:normalize-text($p?id), $prefix) or contains(reconc:normalize-text($p?name), $prefix)
+                return map { "id": $p?id, "name": $p?name }
+            return
+                reconc:json-response($neg, map { "result": array { subsequence($matches, 1, max(($limit, 0))) } })
 };
 
 (:~
@@ -584,17 +889,22 @@ declare function reconc:suggest-property($request as map(*)) {
  : GET /api/reconcile/suggest/type?prefix=...&limit=...
  :)
 declare function reconc:suggest-type($request as map(*)) {
-    let $prefix := reconc:normalize-text($request?parameters?prefix)
-    let $limit := reconc:safe-limit($request?parameters?limit, 20)
-    let $matches :=
-        map:for-each($reconc-config:TYPES, function($id, $def) {
-            if ($prefix eq "" or contains(reconc:normalize-text($id), $prefix) or contains(reconc:normalize-text($def?name), $prefix)) then
-                map { "id": $id, "name": $def?name }
-            else
-                ()
-        })
+    let $neg := reconc:negotiate($request)
     return
-        map { "result": array { subsequence($matches, 1, max(($limit, 0))) } }
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            let $prefix := reconc:normalize-text($request?parameters?prefix)
+            let $limit := reconc:safe-limit($request?parameters?limit, 20)
+            let $matches :=
+                map:for-each($reconc-config:TYPES, function($id, $def) {
+                    if ($prefix eq "" or contains(reconc:normalize-text($id), $prefix) or contains(reconc:normalize-text($def?name), $prefix)) then
+                        map { "id": $id, "name": $def?name }
+                    else
+                        ()
+                })
+            return
+                reconc:json-response($neg, map { "result": array { subsequence($matches, 1, max(($limit, 0))) } })
 };
 
 (:~ XML-escapes a string for safe embedding as HTML text content. Needed because
@@ -640,21 +950,26 @@ declare %private function reconc:escape-html($s as xs:string?) as xs:string {
  : `<script>` planted in a person's persName came back verbatim in this endpoint's "html"
  : field before this fix. :)
 declare function reconc:suggest-flyout($request as map(*)) {
-    let $kind := $request?parameters?kind
-    let $id := $request?parameters?id
-    let $html :=
-        switch ($kind)
-        case "property" return
-            let $prop := reconc:property-by-id($id)
-            return if (exists($prop)) then "<p>" || reconc:escape-html($prop?name) || "</p>" else ()
-        case "type" return
-            let $type := $reconc-config:TYPES?($id)
-            return if (exists($type)) then "<p>" || reconc:escape-html($type?name) || "</p>" else ()
-        default return
-            let $found := reconc:entity-by-id($id)
-            return if (exists($found)) then "<p>" || reconc:escape-html(reconc:label($found?entity, $found?type-id)) || "</p>" else ()
+    let $neg := reconc:negotiate($request)
     return
-        map { "id": $id, "html": ($html, "") [1] }
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            let $kind := $request?parameters?kind
+            let $id := $request?parameters?id
+            let $html :=
+                switch ($kind)
+                case "property" return
+                    let $prop := reconc:property-by-id($id)
+                    return if (exists($prop)) then "<p>" || reconc:escape-html($prop?name) || "</p>" else ()
+                case "type" return
+                    let $type := $reconc-config:TYPES?($id)
+                    return if (exists($type)) then "<p>" || reconc:escape-html($type?name) || "</p>" else ()
+                default return
+                    let $found := reconc:entity-by-id($id)
+                    return if (exists($found)) then "<p>" || reconc:escape-html(reconc:label($found?entity, $found?type-id)) || "</p>" else ()
+            return
+                reconc:json-response($neg, map { "id": $id, "html": ($html, "") [1] })
 };
 
 (:~ True if $value is a URL-shaped string that isn't already safe to embed as-is: not a
@@ -910,7 +1225,12 @@ declare %private function reconc:extend-response-unchecked($ids as xs:string*, $
  : use is handled directly in reconc:manifest.
  :)
 declare function reconc:extend($request as map(*)) {
-    reconc:extend-response($request?body, $request?parameters?version)
+    let $neg := reconc:negotiate($request)
+    return
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            reconc:json-response($neg, reconc:extend-response($request?body, $neg?version))
 };
 
 (:~
@@ -918,15 +1238,20 @@ declare function reconc:extend($request as map(*)) {
  : GET /api/reconcile/extend/propose?type=...&limit=...
  :)
 declare function reconc:extend-propose($request as map(*)) {
-    let $type := $request?parameters?type
-    let $limit := reconc:safe-limit($request?parameters?limit, 20)
-    let $props := subsequence(reconc:properties-for-type($type), 1, max(($limit, 0)))
+    let $neg := reconc:negotiate($request)
     return
-        map:merge((
-            map {
-                "properties": array { for $p in $props return map { "id": $p?id, "name": $p?name } },
-                "limit": $limit
-            },
-            if (exists($type)) then map { "type": $type } else ()
-        ))
+        if (exists($neg?not-acceptable)) then
+            reconc:not-acceptable-response()
+        else
+            let $type := $request?parameters?type
+            let $limit := reconc:safe-limit($request?parameters?limit, 20)
+            let $props := subsequence(reconc:properties-for-type($type), 1, max(($limit, 0)))
+            return
+                reconc:json-response($neg, map:merge((
+                    map {
+                        "properties": array { for $p in $props return map { "id": $p?id, "name": $p?name } },
+                        "limit": $limit
+                    },
+                    if (exists($type)) then map { "type": $type } else ()
+                )))
 };
