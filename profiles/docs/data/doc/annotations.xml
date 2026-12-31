@@ -685,6 +685,19 @@
               </listitem>
             </varlistentry>
             <varlistentry>
+              <term>link</term>
+              <listitem>
+                <para>a URL that resolves to the matched entry inside its own source, when the
+                  connector reports one: a reconciliation service's <option>view.url</option>, a
+                  GND id resolved to <literal>https://d-nb.info/gnd/…</literal>, a GeoNames id to
+                    <literal>https://www.geonames.org/…</literal>, or — for a local register entry —
+                  the target of its first <sgmltag>ptr</sgmltag>. It is a property of the match
+                  itself, not something fetched per service, so it works uniformly across all
+                  connectors, e.g. <literal>fields="ref=id,key=label,link=link"</literal> written
+                  into a <option>link</option> form field.</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
               <term>extend:propertyId</term>
               <listitem>
                 <para>a property fetched from the service's data-extension endpoint — see <link
@@ -1384,6 +1397,47 @@
             </imageobject>
           </mediaobject>
         </figure>
+      </section>
+      <section xml:id="register-copy">
+        <title>What is copied into a local register entry</title>
+        <para>Creating a local entry from an external authority is a deliberate, shallow copy:
+          only the identity of the entity plus the prose the editor is expected to maintain are
+          taken over. Everything else remains with the authority, which stays the source of truth
+          for the fields it owns.</para>
+        <para>A newly created entry therefore carries:</para>
+        <itemizedlist>
+          <listitem>
+            <para>the authority's identifier, as technical metadata rather than as prose — an
+                <code>&lt;idno type="GND"&gt;https://d-nb.info/gnd/118540238&lt;/idno&gt;</code> for
+              a GND person or organisation, a <code>&lt;ptr type="geonames"
+                target="https://www.geonames.org/…"/&gt;</code> for a place;</para>
+          </listitem>
+          <listitem>
+            <para>provenance attributes on the entry itself: <code>@source</code> naming the
+              authority and <code>@synced</code> the date the copy was taken, e.g.
+                <code>&lt;person xml:id="gnd-118540238" source="GND"
+              synced="2026-12-30"&gt;</code>;</para>
+          </listitem>
+          <listitem>
+            <para>human-editable TEI prose — name, dates, professions, a note or short biography —
+              i.e. exactly the fields the editor can correct and translate. No copy of the
+              authority's internal record is kept.</para>
+          </listitem>
+        </itemizedlist>
+        <para>Identifiers are not frozen. The <emphasis>Identifiers</emphasis> list in the editor
+          shows an entry's id and source as read-only rows, so where an entry came from is always
+          visible, and lets you add further <code>idno</code> and <code>ptr</code> elements — the
+          usual way to record a second authority (a VIAF or Wikidata id) alongside the GND one. Updating
+          a local entry from its authority stays a deliberate manual act: nothing in the register is
+          overwritten silently.</para>
+        <para>What ends up in the document is the identity, not the prose: the matched id in
+            <code>@ref</code>, a hyphenated form of the label in <code>@key</code>, and the
+          entry's own URL in <code>@link</code> (see <link linkend="connector-fields">Mapping
+          matched fields to output attributes</link>). Older documents storing just the id in
+            <code>@key</code> — the original convention, still emitted when a register entry has
+          no separate id — keep working: when resolving an entry, the stylesheet takes the first of
+            <code>@ref</code> and <code>@key</code> that actually resolves to a register entry, so
+          an id in either attribute is found.</para>
       </section>
     </section>
     <section xml:id="register-customize">

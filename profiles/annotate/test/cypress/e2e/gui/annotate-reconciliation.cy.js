@@ -48,14 +48,14 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
       let $doc := doc("/db/apps/tp-reconc/templates/pages/annotate-tei.html")
       let $person := $doc//*[local-name() = 'pb-authority'][@name = 'person']
       return
-        if ($person/@fields = "key=label,ref=id,gnd=extend:gnd") then "already-wired"
+        if ($person/@fields = "ref=id,key=label,gnd=extend:gnd,link=link") then "already-wired"
         else (
           (: Update the @fields attribute only - $person is the outer connector="Custom"
              element that wraps a nested GND connector plus a nested ReconciliationService
              connector (see annotate-tei.html); replacing the whole element here (as an
              earlier version of this guard did) would silently drop that nesting and
              regress to a bare ReconciliationService-only connector. :)
-          update value $person/@fields with "key=label,ref=id,gnd=extend:gnd",
+          update value $person/@fields with "ref=id,key=label,gnd=extend:gnd,link=link",
           "updated"
         )
     `;
@@ -176,6 +176,53 @@ describe('Web annotation editor: mapping a match\'s fields to output attributes'
     // than the default 4s retry window before treating a slow lobid.org response as
     // a real failure.
     cy.get('input[name="gnd"]', { timeout: 12000 }).should('have.value', 'https://d-nb.info/gnd/137224435');
+    // "link" is read straight off the candidate item now (no /extend round trip needed) - for
+    // a GND match that is the lobid/d-nb URI of the record.
+    cy.get('input[name="link"]').should('have.value', 'https://d-nb.info/gnd/137224435');
+  });
+
+  it('does not leave identifiers of a previously selected match behind', () => {
+    // A `fields` mapping only writes the targets it actually resolved for the *current*
+    // candidate, so without an explicit reset the form would silently keep whatever the
+    // previously selected match put there - invisible, because `key`/`gnd`/`link` are hidden
+    // inputs, until the leftovers end up in the document (observed live as brand-new
+    // annotations inheriting key="Madrid" / key="Sailer-Hieronymus").
+    //
+    // Driven through the same `pb-authority-select` event the connectors emit (see
+    // annotations.js' authoritySelected) rather than through two real searches: with autoSave
+    // on, every kind-to-document selection closes the lookup panel and reloads the form from
+    // the document, so two real selections can never share one form session. The end-to-end
+    // selection path itself is covered by the (GND-style) test above.
+    cy.visit(annotateUrl, { auth });
+    cy.wait(4000);
+    cy.get('.annotation.authority').contains('Ger').scrollIntoView().click({ force: true });
+    cy.wait(500);
+    cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
+    cy.wait(1000);
+
+    cy.window().then((win) => {
+      win.pbEvents.emit('pb-authority-select', 'transcription', {
+        properties: {
+          key: 'Erster-Treffer',
+          ref: 'gnd-137224435',
+          gnd: 'https://d-nb.info/gnd/137224435',
+          link: 'https://d-nb.info/gnd/137224435',
+        },
+      });
+    });
+    cy.get('input[name="gnd"]').should('have.value', 'https://d-nb.info/gnd/137224435');
+    cy.get('input[name="link"]').should('have.value', 'https://d-nb.info/gnd/137224435');
+
+    // Same form session, a match with no GND id and no external link.
+    cy.window().then((win) => {
+      win.pbEvents.emit('pb-authority-select', 'transcription', {
+        properties: { key: 'Zweiter-Treffer', ref: 'kbga-actors-27' },
+      });
+    });
+    cy.get('input[name="key"]').should('have.value', 'Zweiter-Treffer');
+    cy.get('input[name="ref"]').should('have.value', 'kbga-actors-27');
+    cy.get('input[name="gnd"]').should('have.value', '');
+    cy.get('input[name="link"]').should('have.value', '');
   });
 });
 
@@ -303,6 +350,37 @@ describe('Web annotation editor: viewing an already-linked entity\'s detail popu
       const text = $info.text();
       expect(text, 'detail popup content').not.to.include('not found');
       expect(text, 'detail popup content').to.include('Barth');
+    });
+  });
+});
+
+// Custom.query() federates the local register *and* the nested connectors. For "person" one of
+// those connectors is this app's own reconciliation service, whose entities are literally the
+// same register entries the local search returns - so the same id can come back twice. Dedup is
+// by id (custom.js), and only works if the ids really are comparable (the local search's bare
+// xml:id vs. the reconciliation service's unprefixed candidate id) - a prefixed connector would
+// sidestep it and show every local person twice.
+describe('Web annotation editor: local register entries appear exactly once in the candidate list', () => {
+  const annotateUrl = '/sermons/27004.xml?template=annotate-tei.html&odd=annotations&view=single';
+  const auth = { username: 'tei', password: 'simple' };
+
+  it('lists the matched local person once, not once per connector that can answer for it', () => {
+    cy.visit(annotateUrl, { auth });
+    cy.wait(3000);
+    cy.get('.annotation.authority').contains('Thurneysen').scrollIntoView().click({ force: true });
+    cy.wait(500);
+    cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
+    cy.wait(2000);
+
+    // The local register entry's label is "Thurneysen, Eduard (1888-1974)" (dates in
+    // parentheses); the GND connector's many other "Thurneysen, Eduard" entries are labelled
+    // differently and are expected to stay in the list. So count only exact local-label hits:
+    // two of them means the same register entry came back from both the local search and this
+    // app's own reconciliation service (person type) without being deduplicated.
+    cy.get('pb-authority-lookup').shadow().find('li').then(($items) => {
+      const labels = [...$items].map((li) => li.textContent.replace(/\s+/g, ' ').trim());
+      const local = labels.filter((label) => label.startsWith('Thurneysen, Eduard (1888-1974)'));
+      expect(local.length, `local-register candidates: ${JSON.stringify(local)}`).to.eq(1);
     });
   });
 });

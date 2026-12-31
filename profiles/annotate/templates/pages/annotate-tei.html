@@ -223,37 +223,43 @@
         <!-- `fields` (target=source,...) is configured on the outer/registered Custom connector,
              not any nested one — createConnectors() only registers direct children of
              <pb-authority-lookup>, so Custom's buildProperties() is what actually runs on a
-             selected match, from the local register or any nested connector alike. Below, every
-             type maps id to @ref (see tei-publisher-components' Registry.buildProperties/
-             parseFieldsConfig); "link=extend:link" additionally fetches an external reference URL
-             via the nested connector's own fetchExtend(). This is opt-in per type: a type left
-             without `fields` still works on the old plain "id -> @key" default. Whichever
-             attribute ends up holding the id must also be named in this app's
-             features.annotate.configs.tei.keyMap (config.json), so pb-view-annotate's
-             click-to-view popup knows where to find it.
+             selected match, from the local register or any nested connector alike. See
+             tei-publisher-components' Registry.buildProperties/parseFieldsConfig.
 
-             Deliberately does NOT map "key=label" (writing the match's human-readable label into
-             @key alongside @ref) despite that being the obvious-looking convenience - confirmed
-             live that it actively breaks the *server-side* rendering of an already-saved
-             annotation's click/hover popup (base10's generic teipublisher.odd, shared by
-             persName/placeName/orgName/rs, resolves the entity via `head((@key, @ref))` -
-             @key-if-present-else-@ref, the *opposite* priority of this app's own
-             keyMap/getKey(), which correctly prefers @ref client-side while editing but has no
-             equivalent override for that base10 ODD rule). With a real id in @ref but a
-             human-readable slug in @key, that XQuery expression picks the slug, tries to resolve
-             *it* as if it were an id, fails, and falls back to displaying the bare slug string
-             with no lookup at all - exactly the "shows only @key, no name/bio" symptom. Leaving
-             @key unset entirely sidesteps the mismatch outright: head((@key, @ref)) then simply
-             returns @ref, matching this app's own convention without needing to touch base10's
-             (shared, comparatively risky to override) generic ODD rule. -->
-        <pb-authority connector="Custom" name="organization" edit="" fields="ref=id,link=extend:link">
+             The mapping follows one rule for every type:
+
+               ref=id      the id documents reference (what @ref holds, what keyMap points at,
+                           what the register entry is looked up by) - never the label
+               key=label   a human-readable, slug-escaped label (@key), so an annotated span
+                           still reads sensibly outside the editor, and so a newly selected
+                           match can never inherit a *stale* label from a previous selection
+               link=link   the match's own external URL, straight from the candidate item every
+                           connector already returns (local register: the entry's own <ptr>
+                           target; GND: the lobid/d-nb URI; GeoNames: geonames.org/...;
+                           ReconciliationService: the manifest's view URL) - no extra round trip
+               gnd=extend:gnd (person only) the GND identifier, fetched via /extend
+
+             `link=link` deliberately replaces the previous `link=extend:link`: every connector's
+             query() items already carry the link, so reading it off the item is one round trip
+             cheaper and works uniformly for connectors that have no /extend at all.
+
+             NOTE on @key vs @ref: base10's generic teipublisher.odd resolves an entity reference
+             with `head((@key, @ref))` - @key first - while this app (config.json's keyMap, and
+             pb-view-annotate's getKey()) treats @ref as the id and @key as the label. With both
+             written, the *client-side* popup (keyMap -> ref) is correct; the *server-side*
+             rendering of such a span falls back to showing the @key slug instead of resolving
+             the entity. The editor therefore only clears/re-fills @key on selection (see
+             annotations.js' resetAuthorityFields/authoritySelected) rather than leaving whatever
+             a previous match put there. -->
+
+        <pb-authority connector="Custom" name="organization" edit="" fields="ref=id,key=label,link=link">
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
         <!--pb-authority connector="GeoNames" name="place" user="existdb" prefix="geo"></pb-authority-->
-        <pb-authority connector="Custom" name="place" edit="" fields="ref=id,link=extend:link">
+        <pb-authority connector="Custom" name="place" edit="" fields="ref=id,key=label,link=link">
             <pb-authority connector="GeoNames" user="existdb" prefix="geo"></pb-authority>
         </pb-authority>
-        <pb-authority connector="Custom" name="work" edit="" fields="ref=id,link=extend:link">
+        <pb-authority connector="Custom" name="work" edit="" fields="ref=id,key=label,link=link">
             <pb-authority connector="GND" prefix="gnd" />
         </pb-authority>
         <pb-authority connector="GND" name="term" prefix="gnd"></pb-authority>
@@ -267,7 +273,7 @@
              results are concatenated in document order (Custom.query() in custom.js), so
              ReconciliationService is listed first here to put this profile's own reconciliation
              matches ahead of GND's in the candidate list. -->
-        <pb-authority connector="Custom" name="person" edit="" fields="ref=id,gnd=extend:gnd">
+        <pb-authority connector="Custom" name="person" edit="" fields="ref=id,key=label,gnd=extend:gnd,link=link">
             <!-- Generic OpenRefine Reconciliation API (0.2 + 1.0-draft) connector, decoupled
                  from any particular server via "endpoint" — adjust to point at whichever
                  reconciliation service you want (defaults here to this repo's own local

@@ -499,6 +499,50 @@ describe('data extension (1.0-draft)', () => {
       .then(({ status, body }) => {
         expect(status).to.eq(200)
         expect(body.properties.map((p) => p.id)).to.include('gender')
+        // "link" is what annotate's shipped `fields="...,link=link"` mapping reads, and it is
+        // derived from identifiers already in the register entry - so it must be proposed.
+        expect(body.properties.map((p) => p.id)).to.include('link')
+      })
+  })
+
+  it('GET /extend/propose proposes a "link" property for every default type', () => {
+    const types = ['person', 'place', 'organization', 'work']
+    types.forEach((type) => {
+      cy.api({ url: '/api/reconcile/extend/propose', qs: { type } })
+        .validateSchema(proposalSchema)
+        .then(({ body }) => {
+          expect(body.properties.map((p) => p.id), `${type} properties`).to.include('link')
+        })
+    })
+  })
+
+  it('POST /extend resolves the link of a GND-sourced person from its own id, without fetching anything', () => {
+    const query = { ids: ['gnd-119442086'], properties: [{ id: 'link' }] }
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/extend',
+      headers: { 'Content-Type': 'application/json' },
+      body: query,
+    })
+      .validateSchema(responseSchema)
+      .then(({ status, body }) => {
+        expect(status).to.eq(200)
+        expect(body.rows[0].properties[0].values[0].str).to.eq('https://d-nb.info/gnd/119442086')
+      })
+  })
+
+  it('POST /extend returns no link for a hand-entered local person with no external identity', () => {
+    const query = { ids: ['kbga-actors-403'], properties: [{ id: 'link' }] }
+    cy.api({
+      method: 'POST',
+      url: '/api/reconcile/extend',
+      headers: { 'Content-Type': 'application/json' },
+      body: query,
+    })
+      .validateSchema(responseSchema)
+      .then(({ status, body }) => {
+        expect(status).to.eq(200)
+        expect(body.rows[0].properties[0].values).to.deep.eq([])
       })
   })
 

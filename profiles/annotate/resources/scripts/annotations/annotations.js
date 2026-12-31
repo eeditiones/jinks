@@ -277,6 +277,29 @@ document.addEventListener("pb-page-loaded", () => {
 	}
 
 	/**
+	 * Clear the authority form's identifier fields (the .form-ref input plus the hidden
+	 * `key`/`gnd`/`link` ones next to it), then let listeners react as if the user had
+	 * emptied them.
+	 *
+	 * Needed because a `fields` mapping only writes the targets it actually resolved for the
+	 * *current* candidate: everything else would silently keep the value a previously selected
+	 * match put there. Observed live as brand-new annotations inheriting key="Madrid" or
+	 * key="Sailer-Hieronymus" from the entity selected before them (the "key" input is hidden,
+	 * so the stale text was invisible until it ended up in the document).
+	 */
+	function clearAuthorityFields() {
+		refInput.forEach((input) => {
+			const container = input.parentElement;
+			container.querySelectorAll("input, select, textarea").forEach((field) => {
+				if (field.name) {
+					field.value = "";
+					field.dispatchEvent(new Event("input"));
+				}
+			});
+		});
+	}
+
+	/**
 	 * Display the main form
 	 *
 	 * @param {string} type the annotation type
@@ -340,6 +363,10 @@ document.addEventListener("pb-page-loaded", () => {
 	 *   hardcoded to.
 	 */
 	function authoritySelected(properties) {
+		// Apply the mapped properties onto a clean slate (see clearAuthorityFields): only the
+		// targets this particular candidate actually resolved are written, so any other
+		// identifier the form still holds is by definition left over from an earlier selection.
+		clearAuthorityFields();
 		applyFieldValues(properties);
 
 		if (autoSave) {
@@ -1071,6 +1098,12 @@ document.addEventListener("pb-page-loaded", () => {
 	});
 	window.pbEvents.subscribe("pb-authority-select", "transcription", (ev) =>
 		authoritySelected(ev.detail.properties),
+	);
+	// Opening the "create new entry" editor: clear the identifier fields immediately, so the
+	// entry being created cannot inherit the label/ids of whichever match was selected before.
+	// The new entry's own id is applied again when the editor reports "authority-created".
+	window.pbEvents.subscribe("pb-authority-new-entity", "transcription", () =>
+		clearAuthorityFields(),
 	);
 	// authority-created only ever carries a single new entity id (from the person/place/
 	// organization/work "create new entry" editor forms - see e.g. person-editor.html's

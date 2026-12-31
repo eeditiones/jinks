@@ -735,7 +735,7 @@
                         <param name="level" value="5"/>
                     </model>
                     <model predicate="@key or @ref" behaviour="alternate">
-                        <param name="alternate" value="let $key:= head((@key, @ref))  return collection($global:register-root)/id($key)"/>
+                        <param name="alternate" value="let $keys := (@ref, @key) return head(for $k in $keys return collection($global:register-root)/id($k))"/>
                         <param name="default" value="."/>
                     </model>
                     <model behaviour="inline"/>

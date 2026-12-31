@@ -250,7 +250,7 @@ declare function rapi:query($type as xs:string, $query as xs:string?) {
                         "id": $place/@xml:id/string(),
                         "label": $place/tei:placeName[@type="main"]/string(),
                         "details": ``[`{$place/tei:note/string()}` - `{$place/tei:country/string()}`, `{$place/tei:region/string()}`]``,
-                        "link": $place/tei:ptr/@target/string()
+                        "link": rapi:entry-link($place)
                     }
             case "person" return
                 for $person in collection($config:register-root)//tei:person[ft:query(tei:persName, $query)]
@@ -266,7 +266,7 @@ declare function rapi:query($type as xs:string, $query as xs:string?) {
                         "id": $person/@xml:id/string(),
                         "label": $person/tei:persName[@type="main"]/string(),
                         "details": ``[`{$dates}`; `{$person/tei:note/string()}`]``,
-                        "link": $person/tei:ptr/@target/string()
+                        "link": rapi:entry-link($person)
                     }
             case "organization" return
                 for $org in collection($config:register-root)//tei:org[ft:query(tei:orgName, $query)]
@@ -275,7 +275,7 @@ declare function rapi:query($type as xs:string, $query as xs:string?) {
                         "id": $org/@xml:id/string(),
                         "label": $org/tei:orgName[@type="main"]/string(),
                         "details": $org/tei:note/string(),
-                        "link": $org/tei:ptr/@target/string()
+                        "link": rapi:entry-link($org)
                     }
             case "term" return
                 for $term in collection($config:register-root)//tei:taxonomy[ft:query(tei:category, $query)]
@@ -291,7 +291,7 @@ declare function rapi:query($type as xs:string, $query as xs:string?) {
                         "id": $bibl/@xml:id/string(),
                         "label": $bibl/tei:title[@type="main"]/string(),
                         "details": ``[`{$bibl/tei:author}`; `{$bibl/tei:note/string()}`]``,
-                        "link": $bibl/tei:ptr/@target/string()
+                        "link": rapi:entry-link($bibl)
                     }
             default return
                 ()
@@ -301,38 +301,178 @@ declare function rapi:query($type as xs:string, $query as xs:string?) {
 };
 
 
+(:~ The human-facing URL of a register entry: the first <ptr> target recorded on it
+ : (geonames, wikidata, gnd, ... - see rapi:create-record), or, failing that, a GND URI
+ : derived from the entry's own <idno type="GND">/<@xml:id>.
+ :
+ : Only the *first* target: an entry may carry many <ptr>s (a geonames one plus info links to
+ : Wikipedia etc.), and concatenating them used to yield a broken URL like
+ : "https://www.geonames.org/undefined" (the client ended up with the whole sequence). The GND
+ : fallback matters because copies made by rapi:create-record store the identifier as
+ : <idno type="GND"> rather than duplicating it as a <ptr> - without it such an entry would
+ : report no external link through the register API while the reconcile profile's own "link"/
+ : "gnd" extend properties (reconcile-config.xql's entity-link) do report one. Both sides must
+ : agree: annotate's `link=link` mapping reads the candidate's link.
+ :)
+declare function rapi:entry-link($entry as element()?) as xs:string? {
+    let $target := ($entry/tei:ptr/@target/string())[1]
+    return
+        if (exists($target) and $target != "") then
+            $target
+        else
+            rapi:gnd-uri(
+                (($entry/tei:idno[@type = "GND"], $entry/@xml:id)[1]) ! string(.)
+            )
+};
+
+(:~
+ : Normalize a GND identifier as supplied by an authority connector into a canonical GND
+ : URI. Accepts a full URI ("https://d-nb.info/gnd/118540238"), a bare number
+ : ("118540238") and the local "gnd-<number>" convention this demo's register data uses
+ : ("gnd-118540238", e.g. as xml:id of copied GND persons). Returns the empty sequence for
+ : anything else - an arbitrary id is not a GND identifier.
+ :)
+declare function rapi:gnd-uri($value as xs:string?) as xs:string? {
+    let $v := normalize-space($value)
+    return
+        if ($v = "") then
+            ()
+        else if (starts-with($v, "http://d-nb.info/gnd/") or starts-with($v, "https://d-nb.info/gnd/")) then
+            $v
+        else if (starts-with($v, "gnd-")) then
+            "https://d-nb.info/gnd/" || substring-after($v, "gnd-")
+        else if (matches($v, "^[0-9]+(-[0-9]+)?$")) then
+            "https://d-nb.info/gnd/" || $v
+        else
+            ()
+};
+
+(:~
+ : Provenance of a copied record: which connector/authority it was taken from (@source,
+ : passed in by Custom.select() as the selected candidate's provider) and when (@synced).
+ : Rendered as attributes on every record rapi:create-record builds, so a local copy can
+ : always be traced back to (and re-synced from) its origin instead of looking like
+ : hand-entered data.
+ :)
+declare %private function rapi:provenance-attributes($data as map(*)) {
+    (
+        if (normalize-space(string($data?source)) != "") then
+            attribute source { string($data?source) }
+        else
+            (),
+        attribute synced { format-date(current-date(), "[Y]-[M,2]-[D,2]") }
+    )
+};
+
+(:~ Keys of a connector record which rapi:identifier-elements must not turn into an
+ : <idno>/<ptr>: either rendered by the type-specific part of rapi:create-record already
+ : (name, note, gender, dates, coordinates, ...), purely structural, or a display-only
+ : pseudo-property (portrait, avg-title-length) which must never be stored as if it were
+ : an identifier. "gnd" is handled separately (normalized to a canonical URI). :)
+declare %private variable $rapi:COPY-SKIP-KEYS := (
+    "id", "name", "note", "source", "synced", "link", "links", "portrait",
+    "avg-title-length", "gender", "birth", "death", "placeOfBirth", "placeOfDeath",
+    "professionOrOccupation", "firstAuthor", "fcl", "fcode", "lat", "lng", "geo",
+    "country", "region", "type"
+);
+
+(:~
+ : Turn any remaining identifier-like property of a connector record into TEI: a URI
+ : becomes <ptr type="{name}" target="..."/>, anything else <idno type="{name}">value</idno>.
+ : This is what makes a local copy a faithful snapshot - identifiers the register has no
+ : column of its own for (wikidata, geonames, orsid, ...) are kept as plain, human-editable
+ : TEI instead of being dropped, and are available again through the reconciliation
+ : profile's own <ptr>/<idno>-backed extend properties. Arrays/maps are skipped: those are
+ : the connector-specific shapes handled by the per-type part of rapi:create-record.
+ :)
+declare %private function rapi:identifier-elements($data as map(*)) {
+    for $key in map:keys($data)
+    let $value := $data($key)
+    where not($key = $rapi:COPY-SKIP-KEYS)
+        and not($value instance of array(*))
+        and not($value instance of map(*))
+        and normalize-space(string($value)) != ""
+    let $name := if ($key = "gnd") then "GND" else $key
+    let $uri := if ($key = "gnd") then rapi:gnd-uri(string($value)) else ()
+    order by $name
+    return
+        if ($key = "gnd") then
+            if (exists($uri)) then
+                <idno xmlns="http://www.tei-c.org/ns/1.0" type="GND">{$uri}</idno>
+            else
+                ()
+        else if (matches(string($value), "^https?://")) then
+            <ptr xmlns="http://www.tei-c.org/ns/1.0" type="{$name}" target="{string($value)}"/>
+        else
+            <idno xmlns="http://www.tei-c.org/ns/1.0" type="{$name}">{string($value)}</idno>
+};
+
 (:~
  : Create a local copy of an external authority record (like GND) based on the given type, id and data
  : passed in by the client.
 
- Data available in $data parameter is governed by the authority connector, see e.g. gnd.js in tei-publisher-components
+ Data available in $data parameter is governed by the authority connector, see e.g. gnd.js in tei-publisher-components.
+ The result is a faithful snapshot: the connector's own prose is mapped onto the register's
+ TEI structure and every other identifier it offered is kept as <idno>/<ptr> (see
+ rapi:identifier-elements), together with @source/@synced provenance. Values the connector
+ did not provide must not leave bogus attributes or empty identifier elements behind -
+ a match from a service which is not GeoNames, for instance, has no fcl/fcode and no
+ "links" array.
  :)
 declare function rapi:create-record($type as xs:string, $id as xs:string, $data as map(*)) {
     switch ($type)
         case "place" return
-            <place xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}" type="{$data?fcl}.{$data?fcode}">
-                <placeName type="main">{$data?name}</placeName>
-                <placeName type="sort">{$data?name}</placeName>
+            <place xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}">
                 {
-                    if (exists($data?lat) and exists($data?lng)) then
-                        <location>
-                            <geo>{string-join(($data?lat,  $data?lng), ' ')}</geo>
-                        </location>
+                    rapi:provenance-attributes($data),
+                    if (exists($data?fcl) and exists($data?fcode)) then
+                        attribute type { string($data?fcl) || "." || string($data?fcode) }
                     else
                         ()
                 }
-                <country>{$data?country}</country>
-                <region>{$data?region}</region>
-                <note></note>
-                <ptr type="geonames" target="{$data?links?1}"/>
+                <placeName type="main">{$data?name}</placeName>
+                <placeName type="sort">{$data?name}</placeName>
                 {
-                    array:subarray($data?links, 2) => array:for-each(function ($link) {
-                        <ptr xmlns="http://www.tei-c.org/ns/1.0" type="info" target="{$link}"/>
-                    })
+                    let $coords :=
+                        if (exists($data?lat) and exists($data?lng)) then
+                            string-join((string($data?lat), string($data?lng)), ' ')
+                        else if (exists($data?geo)) then
+                            (: some services hand over a single "lat,lng" property instead :)
+                            normalize-space(replace(string($data?geo), "\s*,\s*", " "))
+                        else
+                            ()
+                    return
+                        if (exists($coords)) then
+                            <location>
+                                <geo>{$coords}</geo>
+                            </location>
+                        else
+                            ()
                 }
+                {
+                    if (exists($data?country)) then <country>{string($data?country)}</country> else (),
+                    if (exists($data?region)) then <region>{string($data?region)}</region> else ()
+                }
+                <note></note>
+                {
+                    if (exists($data?links?1)) then
+                        <ptr type="geonames" target="{string($data?links?1)}"/>
+                    else
+                        ()
+                }
+                {
+                    if (count($data?links) gt 1) then
+                        array:subarray($data?links, 2) => array:for-each(function ($link) {
+                            <ptr xmlns="http://www.tei-c.org/ns/1.0" type="info" target="{string($link)}"/>
+                        })
+                    else
+                        ()
+                }
+                {rapi:identifier-elements($data)}
             </place>
         case "person" return
             <person xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}">
+                {rapi:provenance-attributes($data)}
                 <persName type="main">{$data?name}</persName>
                 <persName type="sort">{$data?name}</persName>
                 {rapi:normalize-gender($data?gender?*)}
@@ -369,19 +509,25 @@ declare function rapi:create-record($type as xs:string, $id as xs:string, $data 
                     else
                         ()
                 }
+                {rapi:identifier-elements($data)}
             </person>
         case "organization" return
             <org xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}">
+                {rapi:provenance-attributes($data)}
                 <orgName type="main">{$data?name}</orgName>
                 <orgName type="sort">{$data?name}</orgName>
                 <note>{$data?note}</note>
+                {rapi:identifier-elements($data)}
             </org>
         case "term" return
             <category xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}">
+                {rapi:provenance-attributes($data)}
                 <catDesc>{$data?name}</catDesc>
+                {rapi:identifier-elements($data)}
             </category>
         case "work" return
             <bibl xmlns="http://www.tei-c.org/ns/1.0" xml:id="{$id}" type="work">
+                {rapi:provenance-attributes($data)}
                 <title type="main">{$data?name}</title>
                 {
                     rapi:process-array($data?firstAuthor, function($item) {
@@ -389,6 +535,7 @@ declare function rapi:create-record($type as xs:string, $id as xs:string, $data 
                     })
                 }
                 <note>{$data?note}</note>
+                {rapi:identifier-elements($data)}
             </bibl>
         default return
             ()

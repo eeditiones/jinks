@@ -117,17 +117,49 @@ declare function reconc-config:profile-installed($name as xs:string) as xs:boole
         $name = $ctx?profiles?*
 };
 
-(:~ Converts a "gnd-<id>"-shaped local identifier (the convention this demo data
- : uses both for some persons' @xml:id, e.g. "gnd-119442086", and for works'
- : tei:idno[@type='GND'], e.g. "gnd-4211173-0") into a real, resolvable GND URI.
- : Returns the empty sequence for anything not in that shape (most entities aren't
- : GND-sourced at all, which is normal — extend properties are allowed to be
- : absent). Shared by the "person" and "work" defaults below. :)
+(:~ Converts whatever shape a GND identifier has in this application into a real,
+ : resolvable GND URI. Three shapes are accepted, because all of them occur:
+ :  - a full URI ("https://d-nb.info/gnd/118540238"), as written by
+ :    registers.xql's rapi:create-record into tei:idno[@type='GND'] for local copies
+ :    of GND records;
+ :  - a bare number ("118540238"), as GND connectors/lobid.org hand it over;
+ :  - the local "gnd-<id>" convention this demo data uses both for some persons'
+ :    @xml:id (e.g. "gnd-119442086") and for works' tei:idno[@type='GND']
+ :    (e.g. "gnd-4211173-0").
+ : Returns the empty sequence for anything else - most entities aren't GND-sourced
+ : at all, which is normal (extend properties are allowed to be absent).
+ : Shared by the "person" and "work" defaults below, and by entity-link(). :)
 declare function reconc-config:gnd-uri-from-id($id as xs:string?) as xs:string? {
-    if (exists($id) and starts-with($id, "gnd-")) then
-        "https://d-nb.info/gnd/" || substring-after($id, "gnd-")
-    else
-        ()
+    let $v := normalize-space($id)
+    return
+        if ($v = "") then
+            ()
+        else if (starts-with($v, "http://d-nb.info/gnd/") or starts-with($v, "https://d-nb.info/gnd/")) then
+            $v
+        else if (starts-with($v, "gnd-")) then
+            "https://d-nb.info/gnd/" || substring-after($v, "gnd-")
+        else if (matches($v, "^[0-9]+(-[0-9]+)?$")) then
+            "https://d-nb.info/gnd/" || $v
+        else
+            ()
+};
+
+(:~ The human-facing URL of an entity outside this application: the first <ptr> target
+ : recorded on the register entry (geonames, wikidata, gnd, ... - see
+ : registers.xql's rapi:create-record), or, failing that, a GND URI derived from the
+ : entity's own tei:idno[@type='GND']/@xml:id. Derived from the record, never fetched:
+ : a local copy is a snapshot, so the same rule works offline and for hand-entered
+ : entities alike. Returns () when the entity has no external identity at all.
+ : Shared by all four shipped types below. :)
+declare function reconc-config:entity-link($e as element()) as xs:string* {
+    let $target := ($e/tei:ptr/@target/string())[1]
+    return
+        if (exists($target) and $target != "") then
+            $target
+        else
+            reconc-config:gnd-uri-from-id(
+                (($e/tei:idno[@type = "GND"], $e/@xml:id)[1]) ! string(.)
+            )
 };
 
 declare variable $reconc-config:TYPES := map {
@@ -153,7 +185,15 @@ declare variable $reconc-config:TYPES := map {
             "gender": map { "name": "Gender", "value": function($e as element()) as xs:string* { normalize-space($e/tei:gender[1]) } },
             "note": map { "name": "Biographical note", "value": function($e as element()) as xs:string* { normalize-space($e/tei:note[1]) } },
             "occupation": map { "name": "Occupation", "value": function($e as element()) as xs:string* { $e/tei:occupation/string() } },
-            "gnd": map { "name": "GND identifier", "value": function($e as element()) as xs:string* { reconc-config:gnd-uri-from-id($e/@xml:id/string()) } },
+            "gnd": map {
+                "name": "GND identifier",
+                "value": function($e as element()) as xs:string* {
+                    reconc-config:gnd-uri-from-id(
+                        (($e/tei:idno[@type = "GND"], $e/@xml:id)[1]) ! string(.)
+                    )
+                }
+            },
+            "link": map { "name": "Link to external resource", "value": function($e as element()) as xs:string* { reconc-config:entity-link($e) } },
             (: Worked example of a property computed from OUTSIDE the entity itself — not
              : extracted from the register record, but derived by querying the document
              : corpus for every place this person is actually referenced (persName/@key
@@ -218,7 +258,8 @@ declare variable $reconc-config:TYPES := map {
             "geo": map { "name": "Coordinates", "value": function($e as element()) as xs:string* { normalize-space($e/tei:location/tei:geo[1]) } },
             "type": map { "name": "Place type", "value": function($e as element()) as xs:string* { $e/@type/string() } },
             "geonames": map { "name": "GeoNames identifier", "value": function($e as element()) as xs:string* { $e/tei:ptr[@type = "geonames"]/@target/string() } },
-            "wikidata": map { "name": "Wikidata identifier", "value": function($e as element()) as xs:string* { $e/tei:ptr[@type = "wikidata"]/@target/string() } }
+            "wikidata": map { "name": "Wikidata identifier", "value": function($e as element()) as xs:string* { $e/tei:ptr[@type = "wikidata"]/@target/string() } },
+            "link": map { "name": "Link to external resource", "value": function($e as element()) as xs:string* { reconc-config:entity-link($e) } }
         }
     },
     "organization": map {
@@ -230,7 +271,9 @@ declare variable $reconc-config:TYPES := map {
             normalize-space(($e/tei:orgName[@type = "main"], $e/tei:orgName, $e)[1])
         },
         "preview-mode": "register-overview",
-        "properties": map {}
+        "properties": map {
+            "link": map { "name": "Link to external resource", "value": function($e as element()) as xs:string* { reconc-config:entity-link($e) } }
+        }
     },
     "work": map {
         "name": "Work",
@@ -248,7 +291,8 @@ declare variable $reconc-config:TYPES := map {
         "preview-mode": "register-overview",
         "properties": map {
             "author": map { "name": "Author", "value": function($e as element()) as xs:string* { normalize-space($e/tei:author[1]) } },
-            "gnd": map { "name": "GND identifier", "value": function($e as element()) as xs:string* { reconc-config:gnd-uri-from-id($e/tei:idno[@type = "GND"]/string()) } }
+            "gnd": map { "name": "GND identifier", "value": function($e as element()) as xs:string* { reconc-config:gnd-uri-from-id($e/tei:idno[@type = "GND"]/string()) } },
+            "link": map { "name": "Link to external resource", "value": function($e as element()) as xs:string* { reconc-config:entity-link($e) } }
         }
     }
 };
