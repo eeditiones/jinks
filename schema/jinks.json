@@ -727,6 +727,13 @@
                                             "type": "string",
                                             "description": "The attribute to use as reference key for entities"
                                         },
+                                        "keyMap": {
+                                            "type": "object",
+                                            "description": "Per-annotation-type override of `key`: maps an annotation type name (e.g. person, place, organization, work) to the property of the annotation's data which holds that type's entity reference. Types not listed fall back to `key`; omit the map entirely if one attribute (`key`) is used throughout. Serialized into `pb-view-annotate`'s `key-map` attribute.",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            }
+                                        },
                                         "id": {
                                             "type": "string",
                                             "description": "The namespace URI of the XQuery module"
