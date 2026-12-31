@@ -25,47 +25,78 @@
 // `extends` for any app running these tests, so this is stable, not incidental
 // live-app state, matching the convention already used by this profile's own API tests
 // (reconcile.cy.js's Goethe/Dantiscus examples).
+
+// baseUrl is an absolute URL; the XQuery side needs the database path of the same app (a
+// hardcoded /db/apps/tp-reconc would silently address nothing in another generated app).
+// Module scope: several describe blocks below run XQuery against the app's collection.
+const appRoot = new URL(Cypress.config('baseUrl')).pathname.replace('/exist/apps/', '/db/apps/');
+const restRoot = new URL(Cypress.config('baseUrl')).origin + '/exist/rest/db';
+
+// Direct XQuery, run as the same `tei` user the rest of the spec logs in as.
+const xquery = (code) =>
+  cy.request({
+    method: 'POST',
+    url: restRoot,
+    auth: { username: 'tei', password: 'simple' },
+    headers: { 'Content-Type': 'application/xml' },
+    body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[${code}]]></text></query>`,
+  });
+
 describe('Web annotation editor: reconciling an entity against our own endpoint', () => {
   const docPath = 'sermons/27004.xml';
   const annotateUrl = `/${docPath}?template=annotate-tei.html&odd=annotations&view=single`;
   const auth = { username: 'tei', password: 'simple' };
 
   before(() => {
-    // Idempotently confirm the "person" authority is wired to our own ReconciliationService
+    // Read-only guard that the "person" authority is wired to our own ReconciliationService
     // connector (nested inside Custom, per the shipped annotate-tei.html - see the profile
-    // source's own authority-config template) with `fields` configured (see
+    // source's own authority-config template) with a `fields` mapping (see
     // tei-publisher-components' Registry.buildProperties/parseFieldsConfig) so a selected
-    // match's escaped name, id, and (fetched via /extend) GND identifier land in three separate
-    // output attributes instead of the id alone going to the reference/key field. This is
-    // shipped by the profile itself now, not applied ad hoc here - this just guards against
-    // running against a stale/differently-configured app. Note: the *editable page*
-    // (templates/pages/annotate.html) has no pb-authority elements of its own - it's a base
-    // template extended by templates/pages/annotate-tei.html (requested via
-    // ?template=annotate-tei.html, not annotate.html - see annotateUrl below), which is where
-    // authority-config actually lives.
-    const xq = `
-      declare namespace html="http://www.w3.org/1999/xhtml";
-      let $doc := doc("/db/apps/tp-reconc/templates/pages/annotate-tei.html")
-      let $person := $doc//*[local-name() = 'pb-authority'][@name = 'person']
-      return
-        if ($person/@fields = "ref=id,key=label,gnd=extend:gnd,link=link") then "already-wired"
-        else (
-          (: Update the @fields attribute only - $person is the outer connector="Custom"
-             element that wraps a nested GND connector plus a nested ReconciliationService
-             connector (see annotate-tei.html); replacing the whole element here (as an
-             earlier version of this guard did) would silently drop that nesting and
-             regress to a bare ReconciliationService-only connector. :)
-          update value $person/@fields with "ref=id,key=label,gnd=extend:gnd,link=link",
-          "updated"
-        )
-    `;
-    cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/exist/rest/db',
-      auth,
-      headers: { 'Content-Type': 'application/xml' },
-      body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[${xq}]]></text></query>`,
-    }).its('status').should('eq', 200);
+    // match's escaped name, id, and (fetched via /extend) GND identifier land in separate
+    // output attributes instead of the id alone going to the reference/key field.
+    //
+    // It asserts rather than patches: the mapping is derived from the app's own configuration
+    // (features.annotate.configs.tei.key, see the authority-config block) precisely so nobody
+    // has to write a literal one. An earlier version of this guard *did* write
+    // fields="ref=id,key=label,gnd=extend:gnd,link=link" into the deployed template - which
+    // hardcoded one convention into a template every other spec shares, outlived the run, and
+    // on an app configured differently contradicted what the page derives from the config.
+    //
+    // Asserted on the *rendered* page, not the stored template: templates keep their [[ ... ]]
+    // interpolations on disk and are expanded per request.
+    //
+    // Note: the *editable page* (templates/pages/annotate.html) has no pb-authority elements of
+    // its own - it's a base template extended by templates/pages/annotate-tei.html (requested
+    // via ?template=annotate-tei.html, not annotate.html - see annotateUrl below), which is
+    // where authority-config actually lives.
+    xquery(
+      `let $config := parse-json(util:binary-to-string(util:binary-doc("${appRoot}/context.json")))
+       return $config?features?annotate?configs?tei?key`,
+    )
+      .its('body')
+      .then((key) => {
+        expect(String(key).trim(), 'the app configures one of the two known id attributes').to.be.oneOf([
+          'key',
+          'ref',
+        ]);
+        return cy.request({ url: annotateUrl, auth }).then(({ body }) => {
+          const doc = new DOMParser().parseFromString(String(body), 'text/html');
+          const person = doc.querySelector('pb-authority[name="person"]');
+          expect(person, 'the person connector is present on the rendered page').to.not.be.null;
+          const fields = person.getAttribute('fields') || '';
+          // These tests document the id+label convention (id -> @ref, label -> @key, plus @link
+          // and the GND id); an app left on the legacy default writes the id alone and has no
+          // mapping at all, so it is a different (equally valid) configuration.
+          expect(
+            fields,
+            'the person connector has a fields mapping - this spec needs the id+label convention, ' +
+              'see docker/app-config.json (features.annotate.configs.tei.key = "ref")',
+          ).to.not.be.empty;
+          expect(fields, 'the mapping uses the configured id attribute').to.include(`${key}=id`);
+          expect(fields, 'the mapping writes the authority link').to.include('link=link');
+          expect(fields, 'the mapping writes the GND id').to.include('gnd=extend:gnd');
+        });
+      });
   });
 
   it('editing a tagged person entity queries this app\'s own /api/reconcile, not an external service', () => {
@@ -272,7 +303,7 @@ describe('Web annotation editor: field-mapping and detail popups work for types 
   it('the detail popup for a "place" linked via @ref shows the real preview, not "Entity not found"', () => {
     const xq = `
       declare namespace tei="http://www.tei-c.org/ns/1.0";
-      let $p := doc("/db/apps/tp-reconc/data/demo/CIDTC-3823-cortez.xml")//tei:placeName[contains(., "Castilla")][1]
+      let $p := doc("${appRoot}/data/demo/CIDTC-3823-cortez.xml")//tei:placeName[contains(., "Castilla")][1]
       return (
         update insert attribute ref { "geo-3117735" } into $p,
         update value $p/@key with "Madrid",
@@ -281,7 +312,7 @@ describe('Web annotation editor: field-mapping and detail popups work for types 
     `;
     cy.request({
       method: 'POST',
-      url: 'http://localhost:8080/exist/rest/db',
+      url: restRoot,
       auth,
       headers: { 'Content-Type': 'application/xml' },
       body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[${xq}]]></text></query>`,
@@ -324,7 +355,7 @@ describe('Web annotation editor: viewing an already-linked entity\'s detail popu
   before(() => {
     const xq = `
       declare namespace tei="http://www.tei-c.org/ns/1.0";
-      let $p := doc("/db/apps/tp-reconc/data/sermons/27003.xml")//tei:persName[@key = "kbga-actors-27"][1]
+      let $p := doc("${appRoot}/data/sermons/27003.xml")//tei:persName[@key = "kbga-actors-27"][1]
       return (
         if ($p/@ref) then () else update insert attribute ref { "kbga-actors-27" } into $p,
         update value $p/@key with "Barth-Peter",
@@ -333,7 +364,7 @@ describe('Web annotation editor: viewing an already-linked entity\'s detail popu
     `;
     cy.request({
       method: 'POST',
-      url: 'http://localhost:8080/exist/rest/db',
+      url: restRoot,
       auth,
       headers: { 'Content-Type': 'application/xml' },
       body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[${xq}]]></text></query>`,

@@ -17,6 +17,12 @@
 // modified.
 describe('Register entry editor: snapshot, identifiers and saving', () => {
   const entryId = 'gnd-999000001';
+  // The XQuery below addresses the deployed app's own collection; deriving both from baseUrl
+  // keeps this spec working in any generated app (a hardcoded /db/apps/tp-reconc silently
+  // counts zero entries - and "deletes" nothing - when the suite runs against another one,
+  // e.g. CI's tp-reconc-ci).
+  const appRoot = new URL(Cypress.config('baseUrl')).pathname.replace('/exist/apps/', '/db/apps/');
+  const restRoot = new URL(Cypress.config('baseUrl')).origin + '/exist/rest/db';
   const annotateUrl = '/demo/CIDTC-3823-cortez.xml?template=annotate-tei.html&odd=annotations&view=single';
 
   const entry = `<person xmlns="http://www.tei-c.org/ns/1.0" xml:id="${entryId}" source="GND" synced="2026-01-02">
@@ -63,12 +69,12 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
     cy
       .request({
         method: 'POST',
-        url: 'http://localhost:8080/exist/rest/db',
+        url: restRoot,
         auth: { username: 'tei', password: 'simple' },
         headers: { 'Content-Type': 'application/xml' },
         body: `<query xmlns="http://exist.sourceforge.net/NS/exist"><text><![CDATA[
           declare namespace tei = "http://www.tei-c.org/ns/1.0";
-          count(doc("/db/apps/tp-reconc/data/registers/${file}")//tei:${element}[starts-with(@xml:id, "${prefix}")])
+          count(doc("${appRoot}/data/registers/${file}")//tei:${element}[starts-with(@xml:id, "${prefix}")])
         ]]></text></query>`,
       })
       .then(({ body }) => parseInt(String(body).replace(/<[^>]*>/g, '').trim(), 10));
@@ -76,12 +82,12 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
   const removeEntry = (type, file, element, id) => {
     cy.request({
       method: 'POST',
-      url: 'http://localhost:8080/exist/rest/db',
+      url: restRoot,
       auth: { username: 'tei', password: 'simple' },
       headers: { 'Content-Type': 'application/xml' },
       body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[
         declare namespace tei = "http://www.tei-c.org/ns/1.0";
-        let $doc := doc("/db/apps/tp-reconc/data/registers/${file}")
+        let $doc := doc("${appRoot}/data/registers/${file}")
         let $entry := $doc//tei:${element}[@xml:id = "${id}"]
         return
           if ($entry) then (update delete $entry, "deleted") else "absent"
