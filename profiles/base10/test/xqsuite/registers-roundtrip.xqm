@@ -172,3 +172,55 @@ declare %test:assertEquals("deutscher Dichter") function t:note-survives-a-round
     let $reloaded := parse-xml(serialize($record))/*
     return string($reloaded/tei:note[@type = "bio"])
 };
+
+(:~ A *new* entry saved through the editor must end up under a real id.
+ :
+ : The editor opens <type>-NEW (rapi:register-entry renders the blank template for that id)
+ : and PUTs it back to /api/register/<type>-NEW, which reaches rapi:save ->
+ : rapi:prepare-record. That function only rewrote the id for person and place - a new
+ : <bibl>, <org> or <category> kept the literal placeholder "work-NEW"/"organization-NEW"/
+ : "term-NEW". Consequences: every new entry of that type overwrites the previous one, and a
+ : reload cannot find the entry under the id the document now references.
+ :
+ : This is the save half of the roundtrip (document -> register -> reload), so it belongs
+ : here rather than with the copy contract.
+ :)
+declare %test:assertTrue function t:new-work-gets-a-real-id() as xs:boolean {
+    let $bibl := <bibl xmlns="http://www.tei-c.org/ns/1.0" xml:id="work-NEW" type="work"><title/></bibl>
+    let $prepared := rapi:prepare-record($bibl, "tei", "work")
+    return
+        exists($prepared/@xml:id)
+        and string($prepared/@xml:id) ne "work-NEW"
+        and starts-with($prepared/@xml:id, "work-")
+};
+
+declare %test:assertTrue function t:new-organization-gets-a-real-id() as xs:boolean {
+    let $org := <org xmlns="http://www.tei-c.org/ns/1.0" xml:id="organization-NEW"><orgName/></org>
+    let $prepared := rapi:prepare-record($org, "tei", "organization")
+    return
+        exists($prepared/@xml:id)
+        and string($prepared/@xml:id) ne "organization-NEW"
+        and starts-with($prepared/@xml:id, "org-")
+};
+
+(:~ Terms are reached through rapi:save with $type = local-name(<category>) = "category", but
+ : the register map keys that type as "term" - the same mapping gap that made their ids stay
+ : at the placeholder would also make rapi:next() look up a type that does not exist.
+ :)
+declare %test:assertTrue function t:new-term-gets-a-real-id() as xs:boolean {
+    let $category := <category xmlns="http://www.tei-c.org/ns/1.0" xml:id="term-NEW"><catDesc/></category>
+    let $prepared := rapi:prepare-record($category, "tei", "term")
+    return
+        exists($prepared/@xml:id)
+        and string($prepared/@xml:id) ne "term-NEW"
+        and starts-with($prepared/@xml:id, "category-")
+};
+
+(:~ The other half of the same function: an entry that already has an id must keep it, or
+ : saving an existing work would silently create a second one.
+ :)
+declare %test:assertEquals("work-000001") function t:existing-work-id-is-kept() as xs:string {
+    let $bibl := <bibl xmlns="http://www.tei-c.org/ns/1.0" xml:id="work-000001" type="work"><title/></bibl>
+    let $prepared := rapi:prepare-record($bibl, "tei", "work")
+    return string($prepared/@xml:id)
+};

@@ -85,10 +85,17 @@ declare function rapi:save($request as map(*)) {
     let $type := switch($type) 
                     case "org" return "organization" 
                     case "bibl" return "work" 
+                    (: <category> is the element, "term" the register-map key - and the key is
+                     : what <type>-NEW placeholders, rapi:next() and insert-point use. :)
+                    case "category" return "term"
                     default return $type
     let $id := ($body/@xml:id, $request?parameters?id)[1]
 
     let $data := rapi:prepare-record($body, $user, $type)
+    (: Look the record up by the id it *had* (the `<type>-NEW` placeholder for a new entry, or
+     : the entry's own id) - prepare-record may have replaced a placeholder with the next free
+     : id, which by definition cannot exist yet, so the lookup correctly finds nothing and the
+     : entry is added rather than overwriting an unrelated one. :)
     let $record := rapi:insert-point($type)/id($id)
 
     return
@@ -136,52 +143,40 @@ declare function rapi:insert-point($type as xs:string) {
  : if xml:id is a new entry placeholder, find the next available id
  : add resp and when attributes 
  : all the rest is just passed
+ :
+ : Applies to *every* entry type, not just person and place: the editor opens any type as
+ : "<type>-NEW" and PUTs it back to that same path, so a <bibl>/<org>/<category> used to be
+ : stored with the literal placeholder id - every new work overwrote the previous one, and a
+ : reload could not find the entry under the id the document now references.
+ : The placeholder is "$type-NEW" with $type as the register-map key (so "term", not
+ : "category"); rapi:save normalises the element name to that key before calling this.
  :)
 declare function rapi:prepare-record($node as item()*, $resp, $type) {
     let $new := $type || '-NEW'
+    let $existing := string($node/@xml:id)
 
-    let $id := if ($node/@xml:id=$new) then rapi:next($type) else $node/@xml:id
+    let $id :=
+        if (empty($existing) or $existing = $new) then
+            rapi:next($type)
+        else
+            $existing
 
     return
-      typeswitch($node)
-        case element(tei:person) 
-            return
-                element {node-name($node)} {
-                (: copy attributes :)
-                for $att in $node/@* except ($node/@xml:id, $node/@resp, $node/@when)
-                   return
-                      $att
-                ,
-                attribute xml:id {$id}
-                ,
-                attribute when {format-date(current-date(), '[Y]-[M,2]-[D,2]')}
-                ,
-                attribute resp {$resp}
-                ,
-                for $child in $node/node()
-                   return $child
-              }
-        case element(tei:place) 
-            return
-                element {node-name($node)} {
-                (: copy attributes :)
-                for $att in $node/@* except ($node/@xml:id, $node/@resp, $node/@when)
-                   return
-                      $att
-                ,
-                attribute xml:id {$id}
-                ,
-                attribute when {format-date(current-date(), '[Y]-[M,2]-[D,2]')}
-                ,
-                attribute resp {$resp}
-                ,
-                for $child in $node/node()
-                   return $child
-              }
-        (: all the rest pass it through :)
-        default 
-            return $node
-
+        element {node-name($node)} {
+            (: copy attributes, replacing the identity and stamping the editor's changes :)
+            for $att in $node/@* except ($node/@xml:id, $node/@resp, $node/@when)
+                return
+                    $att
+            ,
+            attribute xml:id {$id}
+            ,
+            attribute when {format-date(current-date(), '[Y]-[M,2]-[D,2]')}
+            ,
+            attribute resp {$resp}
+            ,
+            for $child in $node/node()
+                return $child
+        }
 };
 
 (:~ 

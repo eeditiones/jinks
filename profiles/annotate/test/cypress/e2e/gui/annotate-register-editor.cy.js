@@ -41,6 +41,45 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
     cy.wait(1500);
   };
 
+  // Remove an entry from one of the register files and prove it is really gone.
+  //
+  // Two server-side warts shape this (both tracked in TODO.md):
+  //  * DELETE /api/register/{id} is a stub - it answers 204 and leaves the entry in place, so a
+  //    cleanup built on it is a silent no-op and the fixture accumulates on every run;
+  //  * GET /api/register/{id} (one segment) does *not* report absence: for an unknown id it
+  //    answers 200 with the blank <type>-NEW template. Only the typed route
+  //    /api/register/{type}/{id} answers 404, so that is what the assertion has to use - the
+  //    one-segment form would have made this cleanup "pass" against a leaked entry.
+  //    (A literal `<type>-NEW` id *always* answers 200 by design - that is how the editor loads
+  //    a blank form - which is exactly why a saved entry must not keep its placeholder id.)
+  //
+  // Basic auth as the app user the spec logs in as; both calls happen at the end of a test or
+  // in after(), so they cannot influence what a test itself writes.
+  const removeEntry = (type, file, element, id) => {
+    cy.request({
+      method: 'POST',
+      url: 'http://localhost:8080/exist/rest/db',
+      auth: { username: 'tei', password: 'simple' },
+      headers: { 'Content-Type': 'application/xml' },
+      body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[
+        declare namespace tei = "http://www.tei-c.org/ns/1.0";
+        let $doc := doc("/db/apps/tp-reconc/data/registers/${file}")
+        let $entry := $doc//tei:${element}[@xml:id = "${id}"]
+        return
+          if ($entry) then (update delete $entry, "deleted") else "absent"
+      ]]></text></query>`,
+    })
+      .its('status')
+      .should('eq', 200);
+    cy.request({
+      method: 'GET',
+      url: `/api/register/${type}/${id}`,
+      failOnStatusCode: false,
+    })
+      .its('status')
+      .should('eq', 404);
+  };
+
   beforeEach(() => {
     // A real session, not the basic-auth `auth` option used by the other GUI specs: the
     // editor loads /api/forms/template/* (401 without a session) and saves through
@@ -70,30 +109,7 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
   });
 
   after(() => {
-    // DELETE /api/register/{id} is still a stub: it answers 204 and leaves the entry in place
-    // (see TODO.md), so cleaning up with it would be a silent no-op and the fixture would
-    // accumulate in persons.xml on every run. Remove it with an update instead. Basic auth as
-    // the same app user the rest of the spec logs in as - this runs last, so it cannot change
-    // what any other test writes.
-    cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/exist/rest/db',
-      auth: { username: 'tei', password: 'simple' },
-      headers: { 'Content-Type': 'application/xml' },
-      body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[
-        declare namespace tei = "http://www.tei-c.org/ns/1.0";
-        let $persons := doc("/db/apps/tp-reconc/data/registers/persons.xml")
-        return
-          if ($persons//tei:person[@xml:id = "${entryId}"]) then
-            (update delete $persons//tei:person[@xml:id = "${entryId}"], "deleted")
-          else "absent"
-      ]]></text></query>`,
-    })
-      .its('status')
-      .should('eq', 200);
-    cy.request({ method: 'GET', url: `/api/register/${entryId}`, failOnStatusCode: false })
-      .its('status')
-      .should('eq', 404);
+    removeEntry('person', 'persons.xml', 'person', entryId);
   });
 
   it('renders all four editors without a model error', () => {
@@ -177,6 +193,10 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
       .first().click({ force: true });
     cy.wait('@save').its('response.statusCode').should('eq', 200);
 
+    // The XML route for a stored entry - note that it answers the blank <type>-NEW template
+    // for anything that does not resolve (200, not 404), which is why absence has to be
+    // asserted through /api/register/<type>/<id> instead (see removeEntry). For *presence* it
+    // is the right route: a template contains none of the identifiers asserted below.
     cy.request(`/api/register/${entryId}`).then(({ body }) => {
       expect(body).to.include('wikidata');
       expect(body).to.include('https://www.wikidata.org/entity/Q1');
@@ -204,11 +224,14 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
     cy.wait('@save').then(({ request, response }) => {
       expect(request.url).to.match(/\/api\/register\/work-NEW$/);
       expect(response.statusCode).to.eq(200);
-      // clean up the entry this test just created
+      // Regression: the entry used to be stored under the literal placeholder id `work-NEW`,
+      // because rapi:prepare-record only rewrote the id for person and place - so every new
+      // work overwrote the previous one and nothing could be reloaded by a real id. It has to
+      // come back as `work-<number>` now (pinned in base10's registers-roundtrip.xqm, too).
       const id = (String(response.body).match(/xml:id="([^"]+)"/) || [])[1];
-      if (id) {
-        cy.request({ method: 'DELETE', url: `/api/register/${id}`, failOnStatusCode: false });
-      }
+      expect(id, 'the saved work entry has an id').to.be.a('string');
+      expect(id, 'the placeholder id was replaced').to.match(/^work-\d+$/);
+      removeEntry('work', 'works.xml', 'bibl', id);
     });
   });
 });
