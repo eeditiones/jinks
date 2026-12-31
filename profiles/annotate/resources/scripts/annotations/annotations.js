@@ -137,6 +137,12 @@ document.addEventListener("pb-page-loaded", () => {
 
 	let autoSave = false;
 	let type = "";
+	/**
+	 * Which attribute the annotation currently being edited stores its id in, as opposed to
+	 * the one this application writes (see pb-view-annotate's getIdAttribute). Reset every
+	 * time the form is shown, so a new annotation always uses the configured attribute.
+	 */
+	let idAttribute = null;
 	let emptyElement = false;
 	let elementPosition = "around"; //default position of the annotation element to be inserted; can be also "before" (for <pb/>) or "after" (for <note>)
 	let text = "";
@@ -300,6 +306,56 @@ document.addEventListener("pb-page-loaded", () => {
 	}
 
 	/**
+	 * The id an annotation (or an occurrence record) stores, and the attribute holding it.
+	 *
+	 * `pb-view-annotate` exposes getId()/getIdAttribute() once the id attribute is configurable;
+	 * a *released* build served from the CDN (this image can switch to that - see
+	 * docker/README.md, "The self-hosted vs. CDN switch") does not. Falling back to the
+	 * configured attribute is correct for such a build: it writes nothing else, so that is the
+	 * only place its ids can be.
+	 *
+	 * @param {any} data properties of an annotation or of an occurrence
+	 * @param {string} t the annotation type
+	 */
+	const idOf = (data, t) =>
+		typeof view.getId === "function" ? view.getId(data, t) : data[view.getKey(t)];
+
+	/**
+	 * Show an existing annotation's id in the form's single visible id field even when the
+	 * annotation stores it in a *different* attribute than the one this application writes.
+	 *
+	 * The field's `name` is the configured id attribute (the page template derives it), so the
+	 * id has to be moved into that field for the user to see and edit it. save() moves it back
+	 * to the attribute the annotation already uses - which is why editing never migrates a
+	 * document from one convention (@key) to the other (@ref) or back. A document may have been
+	 * written by another project, another collection, or before `key`/`label` were configurable.
+	 *
+	 * @param {string} type the annotation type
+	 * @param {any} data properties of the annotation
+	 */
+	function syncIdAttribute(type, data) {
+		const configured = view.getKey(type);
+		idAttribute =
+			typeof view.getIdAttribute === "function"
+				? view.getIdAttribute(data, type)
+				: configured;
+		if (idAttribute === configured) {
+			return;
+		}
+		form
+			.querySelectorAll(`.annotation-form.${type} input[name="${idAttribute}"]`)
+			.forEach((field) => {
+				field.value = "";
+			});
+		const visible = form.querySelector(
+			`.annotation-form.${type} input[name="${configured}"]`,
+		);
+		if (visible) {
+			visible.value = idOf(data, type) || "";
+		}
+	}
+
+	/**
 	 * Display the main form
 	 *
 	 * @param {string} type the annotation type
@@ -331,8 +387,10 @@ document.addEventListener("pb-page-loaded", () => {
 			document.querySelector("#occurrences .messages").innerHTML = "";
 		}
 
+		idAttribute = view.getKey(type);
 		if (data) {
 			applyFieldValues(data);
+			syncIdAttribute(type, data);
 			form
 				.querySelectorAll("pb-repeat")
 				.forEach((repeat) => repeat.setData(data));
@@ -394,7 +452,7 @@ document.addEventListener("pb-page-loaded", () => {
 					text: o.text,
 				};
 				return view.updateAnnotation(teiRange, inBatch);
-			} else if (data[view.key] !== o[view.key]) {
+			} else if (idOf(data, type) !== idOf(o, type)) {
 				view.editAnnotation(o.textNode.parentNode, data);
 			} else {
 				view.deleteAnnotation(o.textNode.parentNode);
@@ -419,7 +477,6 @@ document.addEventListener("pb-page-loaded", () => {
 			strings = [text];
 		}
 		try {
-			const key = view.getKey(type);
 			const occur = view.search(type, strings);
 			occurrences.innerHTML = "";
 			document.querySelector("#occurrences .messages").innerHTML = "";
@@ -429,7 +486,7 @@ document.addEventListener("pb-page-loaded", () => {
 				cb.type = "checkbox";
 				cb._options = o;
 				cb._info = info;
-				if (o.annotated && o[key] === info.id) {
+				if (o.annotated && idOf(o, type) === info.id) {
 					cb.setAttribute("checked", "checked");
 				}
 				cb.addEventListener("click", () => {
@@ -441,7 +498,8 @@ document.addEventListener("pb-page-loaded", () => {
 
 				li.appendChild(cb);
 				const span = document.createElement("span");
-				if (info.id && o[key] && o[key] !== info.id) {
+				const occurrenceId = idOf(o, type);
+				if (info.id && occurrenceId && occurrenceId !== info.id) {
 					span.className = "id-warning";
 				}
 				span.innerHTML = o.kwic;
@@ -477,6 +535,15 @@ document.addEventListener("pb-page-loaded", () => {
 					data[editor.getAttribute("name")] = value;
 				}
 			});
+		// The visible id field is named after the configured attribute; an existing annotation
+		// whose id lives elsewhere keeps it there (see syncIdAttribute). Handing the server only
+		// the attribute the annotation actually has means every other attribute - including the
+		// id/label one of the opposite convention - is preserved untouched.
+		const configuredKey = view.getKey(type);
+		if (activeSpan && idAttribute && idAttribute !== configuredKey && configuredKey in data) {
+			data[idAttribute] = data[configuredKey];
+			delete data[configuredKey];
+		}
 		if (hideAfter) {
 			hideForm({ closePanel: true });
 		}
@@ -1171,7 +1238,7 @@ document.addEventListener("pb-page-loaded", () => {
 			runForeAction("show-annotation");
 		}
 		window.pbEvents.emit("annotation-edit", "transcription", {
-			ref: ev.detail.properties[view.key] || "",
+			ref: idOf(ev.detail.properties, type) || "",
 		});
 
 		showForm(type, ev.detail.properties);

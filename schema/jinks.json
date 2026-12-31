@@ -725,11 +725,17 @@
                                     "properties": {
                                         "key": {
                                             "type": "string",
-                                            "description": "The attribute to use as reference key for entities"
+                                            "description": "The attribute which holds an entity's *id* - one setting for every annotation type. The default `key` is the legacy TEI Publisher convention: the id goes into `@key` and nothing else is written. Setting it to `ref` selects the id+label convention: the id goes into `@ref`, the label into `@key` (see `label`). Read by the editor page, the generated annotation config module (occurrence lookups) and the connectors' `fields` mapping, so all three always agree. Existing annotations are never migrated: whatever attribute already holds an id keeps holding it.",
+                                            "examples": [ "key", "ref" ]
+                                        },
+                                        "label": {
+                                            "type": "string",
+                                            "description": "The attribute which holds an entity's human-readable label. Usually DERIVED from `key` and should be omitted: with the default `key` = \"key\" there is no separate label attribute (legacy output is id only), and for any other `key` the label goes into `key`. An explicit value overrides the derivation for exotic combinations only, e.g. `key` = \"corresp\" with `label` = \"key\".",
+                                            "examples": [ "key" ]
                                         },
                                         "keyMap": {
                                             "type": "object",
-                                            "description": "Per-annotation-type override of `key`: maps an annotation type name (e.g. person, place, organization, work) to the property of the annotation's data which holds that type's entity reference. Types not listed fall back to `key`; omit the map entirely if one attribute (`key`) is used throughout. Serialized into `pb-view-annotate`'s `key-map` attribute.",
+                                            "description": "Per-annotation-type override of `key`: maps an annotation type name (e.g. person, place, organization, work) to the attribute which holds that type's id. Types not listed fall back to `key`; omit the map entirely if one attribute pair is used throughout (which is what the shipped profiles do). Serialized into `pb-view-annotate`'s `key-map` attribute. Note that only the editor page honours it - the generated annotation config module and the connectors' `fields` mapping do not - so prefer a single `key` unless a collection really mixes conventions per type.",
                                             "additionalProperties": {
                                                 "type": "string"
                                             }

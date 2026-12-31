@@ -9,20 +9,37 @@ import module namespace config="http://www.tei-c.org/tei-simple/config" at "../c
 [% let $key = $context?features?annotate?configs?tei?key %]
 
 (:~
- : Name of the attribute to use as reference key for entities - a single, global name
- : (config.json's features.annotate.configs.tei.key, "key" by default) used server-side for
- : occurrence lookups below. This is a DIFFERENT mechanism from the client-side keyMap in the same
- : config: keyMap tells the editor's click-to-view popup (pb-view-annotate.js) which attribute
- : holds an entity's *id* per type, and can point at @ref once a `fields` mapping is configured;
- : $anno:reference-key/anno:get-key are unrelated to that and always mean literally @key.
+ : Name of the attribute which holds an entity's *id* - config.json's
+ : features.annotate.configs.tei.key. The upstream default is "key" (the id goes into @key and
+ : nothing else is written, exactly as TEI Publisher has always done it); an app that prefers the
+ : id+label convention sets "ref", which puts the id into @ref and the label into @key.
+ :
+ : ONE knob, read by everything that touches an entity annotation: this module (occurrence
+ : lookups), the editor page's pb-view-annotate and the connectors' `fields` mapping. In
+ : particular there is no separate per-type map any more - a single attribute pair applies to
+ : every entity type - so the page and this module cannot disagree about where an id lives.
  :)
 declare variable $anno:reference-key := '[[ $key ]]';
 
 (:~
  : Return the entity reference key for the given node.
+ :
+ : Reads BOTH conventions, preferring the configured one: a document from another collection may
+ : have been annotated by an app with a different setting (the demo data does - sermons/27003.xml
+ : has @ref ids, demo/kant_rvernunft_1781.TEI-P5.xml has a GND URI in @ref and no @key at all,
+ : while a plain TEI Publisher app writes ids into @key). This never rewrites anything; it only
+ : makes an existing annotation resolvable, which is what occurrence counts and the editor's
+ : click-to-view popup need.
  :)
 declare function anno:get-key($node as element()) as xs:string? {
-    $node/@*[local-name(.) = $anno:reference-key]
+    let $primary := $node/@*[local-name(.) = $anno:reference-key]
+    return
+        if ($primary) then
+            $primary
+        else if ($anno:reference-key = 'key') then
+            $node/@ref
+        else
+            $node/@key
 };
 
 (:~
@@ -158,25 +175,26 @@ declare function anno:annotations($type as xs:string, $properties as map(*)?, $c
  :
  : Used to display the occurrence count next to authority entries. $key here is
  : whatever id pb-authority-lookup.js sent (a candidate's real id, e.g. "kbga-actors-403"
- : or "gnd-137224435" - see _occurrences() in pb-authority-lookup.js), not necessarily
- : the value of @[[ $key ]]/$anno:reference-key: once a type is field-mapped (see
- : annotate-tei.html's `fields=` attributes), the id lands in @ref instead, and @[[ $key ]]
- : holds the (slugified, non-unique) label. Matching @ref as well as @[[ $key ]] covers
- : both an unmapped annotation (id in @[[ $key ]]) and a field-mapped one (id in @ref)
- : without needing this function to know which convention a given annotation used.
+ : or "gnd-137224435" - see _occurrences() in pb-authority-lookup.js).
+ :
+ : Matching @key as well as @ref is deliberate and config-independent: with a label configured
+ : (the default in this demo app) the id lands in @ref and @key holds a slugified label, while an
+ : @key-only annotation - every document annotated by a stock TEI Publisher app, and this app's
+ : own output when configs.tei.key = "key" - stores the id in @key. Counting both means a
+ : candidate's count is the same number in either app.
  :)
 declare function anno:occurrences($type as xs:string, $key as xs:string) {
     switch ($type)
         case "person" return
-            collection($config:data-default)//tei:persName[@[[ $key ]] = $key or @ref = $key]
+            collection($config:data-default)//tei:persName[@key = $key or @ref = $key]
         case "place" return
-            collection($config:data-default)//tei:placeName[@[[ $key ]] = $key or @ref = $key]
+            collection($config:data-default)//tei:placeName[@key = $key or @ref = $key]
         case "term" return
-            collection($config:data-default)//tei:term[@[[ $key ]] = $key or @ref = $key]
+            collection($config:data-default)//tei:term[@key = $key or @ref = $key]
         case "organization" return
-            collection($config:data-default)//tei:orgName[@[[ $key ]] = $key or @ref = $key]
+            collection($config:data-default)//tei:orgName[@key = $key or @ref = $key]
         case "work" return
-            collection($config:data-default)//tei:bibl[@[[ $key ]] = $key or @ref = $key]
+            collection($config:data-default)//tei:bibl[@key = $key or @ref = $key]
         default return ()
 };
 

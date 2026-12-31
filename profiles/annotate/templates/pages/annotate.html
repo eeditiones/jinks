@@ -125,18 +125,27 @@
         <pb-view id="title-view1" src="document1" view="single">
             <pb-param name="mode" value="breadcrumb"></pb-param>
         </pb-view>
-        <!-- keyMap (per entity type: which attribute holds that type's id, e.g. person -> ref)
-             overrides the single global "key" default below on a per-type basis. Serialized to a
-             JSON string here because pb-view-annotate.js parses this attribute itself; falls back
-             to "{}" (not omitting the attribute) so JSON.parse() always has valid input even for
-             a doctype with no keyMap configured. -->
+        <!-- `key` names the attribute that holds an entity's *id* - config.json's
+             features.annotate.configs.<doctype>.key. The upstream default is "key" (the id goes
+             into @key, exactly as TEI Publisher has always done it); an app that prefers the
+             id+label convention sets "ref", which puts the id into @ref. `label` is DERIVED from
+             it and is empty in legacy mode ("key"), "key" otherwise - an explicit `label`
+             overrides the derivation for exotic combinations. Both are passed on to
+             pb-view-annotate, which reads them when showing an existing annotation and when
+             writing a new one, so page, server module and connectors cannot drift apart (see
+             test/cypress/e2e/api/entity-attributes.cy.js).
+             keyMap is still supported by pb-view-annotate as a per-type override of `key`, but
+             is not used here: one attribute pair applies to every type in this app. -->
         <pb-view-annotate id="view1" src="document1" odd="[[ if ($doctype = 'tei') then 'annotations' else $doctype || '-annotations']]"
             key="[[ $context?features?annotate?configs?($doctype)?key ]]"
-            collapse-whitespace="collapse-whitespace"
-            key-map="[[
-                let $key-map := $context?features?annotate?configs?($doctype)?keyMap
-                return if (exists($key-map)) then serialize($key-map, map { 'method': 'json' }) else '{}'
+            label="[[
+                let $config := $context?features?annotate?configs?($doctype)
+                return
+                    if (exists($config?label)) then $config?label
+                    else if ($config?key = 'key') then ''
+                    else 'key'
             ]]"
+            collapse-whitespace="collapse-whitespace"
             append-footnotes="append-footnotes"
             suppress-highlight="suppress-highlight" subscribe="transcription" emit="transcription">
             <pb-param name="track-ids" value="yes"></pb-param>

@@ -12,9 +12,17 @@ import module namespace [[ $doctype ]]="[[ $config?id ]]" at "[[ $config?path ]]
 [% endfor %]
 
 (:~
- : Name of the attribute to use as reference key for entities
+ : Name of the attribute which holds an entity's *id* - config.json's
+ : features.annotate.configs.tei.key, i.e. the same knob the TEI config module
+ : (tei-annotation-config.xqm) is generated from.
+ :
+ : Used by base10's nlp.xql, which indexes the client-submitted entity properties map
+ : ($entity?properties($anno-config:reference-key), the annotation form's serialized fields) and
+ : compares ids for its duplicate check. It has to be the *tei* setting because that is the only
+ : doctype the NER pipeline works on; per-doctype differences are handled by the dispatching
+ : functions below, which each delegate to the doctype module.
  :)
-declare variable $anno:reference-key := 'key';
+declare variable $anno:reference-key := '[[ $context?features?annotate?configs?tei?key ]]';
 
 (:~
  : Return the entity reference key for the given node.

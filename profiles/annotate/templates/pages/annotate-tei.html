@@ -124,34 +124,40 @@
     [% endtemplate %]
 
     [% template annotation-form %]
+    <!-- Which attributes an entity annotation writes is ONE setting, not a per-type
+         decision: config.json's features.annotate.configs.<doctype>.key names the attribute
+         that holds the entity's *id* - "key" in the upstream default (the id goes into @key
+         and nothing else, exactly as TEI Publisher has always done it), "ref" for the
+         id+label convention this demo app uses. `label` is DERIVED from it and is empty in
+         legacy mode: nothing else is written then, so a legacy annotation is byte-for-byte
+         what upstream writes.
+         The "form-ref" class (not the field's "name") is what drives the live lookup:
+         annotations.js attaches its "input" -> pb-authority-lookup.lookup() listener to
+         whichever element carries the class (see refInput/"Reference changed" further down
+         in annotations.js). The visible input must therefore be named after the *id*
+         attribute - getting this backwards (as this template once did, hardcoding "ref"
+         while the configured key was "key") meant selecting a candidate wrote the correct id
+         into a hidden field while the live "Entity not found" preview lookup ran against the
+         visible one, which had received the candidate's human-readable label instead. -->
     <div class="annotation-form person organization place term work">
         [% let $doctype = config:document-type(root($doc?content)/*) %]
-        <!-- The "form-ref" class (not the field's "name") is what actually drives the live
-             lookup: annotations.js attaches its "input" -> pb-authority-lookup.lookup() listener
-             to whichever element carries this class (see refInput/"Reference changed" further
-             down in annotations.js), and pb-view-annotate.js's own getKey()/getId() (used when
-             READING an already-tagged span back, e.g. for the click-to-view popup) default to
-             property "ref" for every type here unless keyMap overrides it - which it doesn't for
-             any of person/organization/place/term/work (config.json's keyMap maps all four of
-             person/organization/place/work to "ref" explicitly; "term" falls through to
-             pb-view-annotate's own "ref" default). So "ref" (not
-             configs.tei.key, "key" - a *different*, unrelated config value only used to decide
-             which attribute holds a human-readable fallback slug, see reconcile-config.xql's
-             "key=label" field mapping) must be the field the user-facing, live-looked-up input
-             writes to. Getting this backwards (as this template did before) meant selecting a
-             reconciliation candidate wrote the correct id into the *hidden* "ref" field but ran
-             the live "Entity not found" preview lookup against the *visible* one, which had
-             received the candidate's human-readable label instead. -->
-        <input class="form-ref" name="ref" data-i18n="[placeholder]annotations.reference"
+        [% let $config = $context?features?annotate?configs($doctype) %]
+        [% let $key = $config?key %]
+        [% let $label = if (exists($config?label)) then $config?label else if ($key = 'key') then '' else 'key' %]
+        <input class="form-ref" name="[[ $key ]]" data-i18n="[placeholder]annotations.reference"
             placeholder="Reference"></input>
-        <!-- Extra fields a connector's `fields` mapping (see tei-publisher-components'
-             Registry.buildProperties) may write into, beyond the primary reference/key field
-             above - a mapping targeting a name with no corresponding input here is silently
-             ignored (see annotations.js applyFieldValues), so this list only needs to cover
-             whichever extra targets are actually configured on the connectors below. -->
-        <input type="hidden" name="[[ $context?features?annotate?configs($doctype)?key ]]"></input>
+        [% if ($label != '') %]
+        <!-- One hidden input per extra `fields` target - a mapping targeting a name with no
+             corresponding input here is silently ignored (see annotations.js
+             applyFieldValues), so this list only needs to cover whichever extra targets are
+             configured on the connectors below. -->
+        <input type="hidden" name="[[ $label ]]"></input>
         <input type="hidden" name="gnd"></input>
         <input type="hidden" name="link"></input>
+        [% endif %]
+        [% endlet %]
+        [% endlet %]
+        [% endlet %]
         [% endlet %]
         <div class="authority-info"><pb-i18n key="dialogs.loading">Loading ...</pb-i18n></div>
         <pb-restricted group="tei">
@@ -219,6 +225,21 @@
     [% endtemplate %]
 
     [% template authority-config %]
+    <!-- The label attribute is DERIVED from `key` by the same rule as in the annotation-form
+         template: legacy key="key" => there is none (nothing but the id is written), any other id
+         attribute => the label goes into @key. An explicit `label` in the config overrides it.
+         The connectors' `fields` mapping (see tei-publisher-components'
+         Registry.buildProperties) is then derived from that pair: target=source pairs, one target
+         per form input above. With a label configured it is the full identity set (id, label,
+         authority link, and the GND id for persons); without one it is just the id, i.e. what the
+         connectors' own default (`key=id`) already does - an empty `fields` falls back to it. -->
+    [% let $doctype = config:document-type(root($doc?content)/*) %]
+    [% let $config = $context?features?annotate?configs($doctype) %]
+    [% let $key = $config?key %]
+    [% let $label = if (exists($config?label)) then $config?label else if ($key = 'key') then '' else 'key' %]
+    <!-- An empty `fields` falls back to the connectors' own default, `key=id`. -->
+    [% let $fields = if ($label = '') then '' else string-join(($key || '=id', $label || '=label', 'link=link'), ',') %]
+    [% let $fieldsPerson = if ($label = '') then '' else $fields || ',gnd=extend:gnd' %]
     <pb-authority-lookup subscribe="transcription" emit="transcription">
         <!-- `fields` (target=source,...) is configured on the outer/registered Custom connector,
              not any nested one — createConnectors() only registers direct children of
@@ -253,17 +274,17 @@
              clears and re-fills @key on selection (see annotations.js' resetAuthorityFields/
              authoritySelected) so a new match never inherits a stale label. -->
 
-        <pb-authority connector="Custom" name="organization" edit="" fields="ref=id,key=label,link=link">
+        <pb-authority connector="Custom" name="organization" edit="" fields="[[ $fields ]]">
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
         <!--pb-authority connector="GeoNames" name="place" user="existdb" prefix="geo"></pb-authority-->
-        <pb-authority connector="Custom" name="place" edit="" fields="ref=id,key=label,link=link">
+        <pb-authority connector="Custom" name="place" edit="" fields="[[ $fields ]]">
             <pb-authority connector="GeoNames" user="existdb" prefix="geo"></pb-authority>
         </pb-authority>
-        <pb-authority connector="Custom" name="work" edit="" fields="ref=id,key=label,link=link">
+        <pb-authority connector="Custom" name="work" edit="" fields="[[ $fields ]]">
             <pb-authority connector="GND" prefix="gnd" />
         </pb-authority>
-        <pb-authority connector="GND" name="term" prefix="gnd"></pb-authority>
+        <pb-authority connector="GND" name="term" prefix="gnd" fields="[[ $fields ]]"></pb-authority>
         <!-- Person's Custom wraps two nested connectors, unlike the single-connector types
              above: a match can come from either one (or the local register), and
              Custom.fetchExtend() tries each nested connector in turn with the same requested
@@ -274,7 +295,7 @@
              results are concatenated in document order (Custom.query() in custom.js), so
              ReconciliationService is listed first here to put this profile's own reconciliation
              matches ahead of GND's in the candidate list. -->
-        <pb-authority connector="Custom" name="person" edit="" fields="ref=id,key=label,gnd=extend:gnd,link=link">
+        <pb-authority connector="Custom" name="person" edit="" fields="[[ $fieldsPerson ]]">
             <!-- Generic OpenRefine Reconciliation API (0.2 + 1.0-draft) connector, decoupled
                  from any particular server via "endpoint" — adjust to point at whichever
                  reconciliation service you want (defaults here to this repo's own local
@@ -301,5 +322,11 @@
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
     </pb-authority-lookup>
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
     [% endtemplate %]
 </template>
