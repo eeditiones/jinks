@@ -12,7 +12,7 @@ const TEXT_TO_ANNOTATE = "Piet Heyn";
 const ANNOTATE_AS = "person";
 // Which annotation property this test edits by hand. It has to be a field the user can actually
 // type into: the authority form's identifier *label* field (`key`, written from the matched
-// candidate's label - see config.json's keyMap and annotate-tei.html) is a hidden input, so the
+// candidate's label - see the `fields` mapping in annotate-tei.html) is a hidden input, so the
 // visible reference field (`ref`, where the matched id lands) is the one a person can change.
 const ANNOTATE_KEY = "ref";
 

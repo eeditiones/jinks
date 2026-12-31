@@ -50,17 +50,15 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
   before(() => {
     // Read-only guard that the "person" authority is wired to our own ReconciliationService
     // connector (nested inside Custom, per the shipped annotate-tei.html - see the profile
-    // source's own authority-config template) with a `fields` mapping (see
-    // tei-publisher-components' Registry.buildProperties/parseFieldsConfig) so a selected
-    // match's escaped name, id, and (fetched via /extend) GND identifier land in separate
-    // output attributes instead of the id alone going to the reference/key field.
+    // source's own authority-config template) and that the app runs the id+label convention.
     //
-    // It asserts rather than patches: the mapping is derived from the app's own configuration
-    // (features.annotate.configs.tei.key, see the authority-config block) precisely so nobody
-    // has to write a literal one. An earlier version of this guard *did* write
-    // fields="ref=id,key=label,gnd=extend:gnd,link=link" into the deployed template - which
-    // hardcoded one convention into a template every other spec shares, outlived the run, and
-    // on an app configured differently contradicted what the page derives from the config.
+    // Which output attribute a match's properties land in is decided by the connectors' `fields`
+    // mapping (see tei-publisher-components' Registry.buildProperties/parseFieldsConfig), declared
+    // per connector in that template and used exactly as written *there*: the identity pair is not
+    // repeated in it, pb-authority-lookup receives `key`/`label` from config.json instead and each
+    // connector appends the pair itself (Registry.effectiveFields). So the guard asserts the page
+    // carries that pair and that the person connector asks for the extras this spec then checks
+    // for in the form (name, id, /extend-fetched GND identifier, authority link).
     //
     // Asserted on the *rendered* page, not the stored template: templates keep their [[ ... ]]
     // interpolations on disk and are expanded per request.
@@ -83,18 +81,25 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
           const doc = new DOMParser().parseFromString(String(body), 'text/html');
           const person = doc.querySelector('pb-authority[name="person"]');
           expect(person, 'the person connector is present on the rendered page').to.not.be.null;
-          const fields = person.getAttribute('fields') || '';
+          const lookup = doc.querySelector('pb-authority-lookup');
+          expect(lookup, 'pb-authority-lookup is present on the rendered page').to.not.be.null;
+          expect(lookup.getAttribute('key'), 'the lookup gets the configured id attribute').to.eq(
+            String(key).trim(),
+          );
           // These tests document the id+label convention (id -> @ref, label -> @key, plus @link
           // and the GND id); an app left on the legacy default writes the id alone and has no
-          // mapping at all, so it is a different (equally valid) configuration.
+          // label attribute, so it is a different (equally valid) configuration.
           expect(
-            fields,
-            'the person connector has a fields mapping - this spec needs the id+label convention, ' +
+            lookup.getAttribute('label'),
+            'the lookup derives a label attribute - this spec needs the id+label convention, ' +
               'see docker/app-config.json (features.annotate.configs.tei.key = "ref")',
           ).to.not.be.empty;
-          expect(fields, 'the mapping uses the configured id attribute').to.include(`${key}=id`);
+          const fields = person.getAttribute('fields') || '';
           expect(fields, 'the mapping writes the authority link').to.include('link=link');
           expect(fields, 'the mapping writes the GND id').to.include('gnd=extend:gnd');
+          // The identity pair comes from the lookup, not from a literal mapping - otherwise the
+          // connector could disagree with the editor and the server module.
+          expect(fields, 'the mapping leaves the id to the lookup').to.not.include('=id');
         });
       });
   });
@@ -331,20 +336,18 @@ describe('Web annotation editor: field-mapping and detail popups work for types 
   });
 });
 
-// Regression coverage: with fields="key=label,ref=id,..." in effect (see the describe
-// block above), clicking on an already-linked entity to view its read-only detail popup
-// showed "Entity not found" instead of the entity's actual preview/properties. Root
-// cause: pb-view-annotate's own detail-lookup reads the id from whichever annotation
-// property the "key"/"key-map" attribute names (default "key", i.e. persName/@key) --
-// correct under the OLD single-attribute convention where @key held the id, but @key now
-// holds the *label* under the new field-mapping convention, with the id in @ref instead.
-// Fixed via a "person": "ref" entry in the app's key-map (see tei-publisher-jinks
-// profiles/annotate/config.json's features.annotate.configs.tei.keyMap, wired onto
-// <pb-view-annotate key-map="..."> in annotate.html) -- pb-view-annotate.js's own
-// getKey(type) already supported this per-type override, it just wasn't configured.
-// (A related, deeper gap -- entities that predate any keyMap/fields config and only ever
-// had @key, never @ref -- is covered separately by pb-view-annotate's getId() fallback,
-// exercised by the "Thurneysen" tests in the first describe block above.) Sets up the
+// Regression coverage: with a mapping that writes the label into @key and the id into @ref in
+// effect (see the describe block above), clicking on an already-linked entity to view its
+// read-only detail popup showed "Entity not found" instead of the entity's actual
+// preview/properties. Root cause: pb-view-annotate's own detail-lookup reads the id from the
+// attribute configured for it (default "key", i.e. persName/@key) - correct under the OLD
+// single-attribute convention where @key held the id, but @key now holds the *label* under the
+// id+label convention, with the id in @ref instead. Fixed by configuring that attribute once
+// (features.annotate.configs.tei.key, passed to <pb-view-annotate key="..."> in annotate.html)
+// instead of the per-type key-map this app used to carry; pb-view-annotate.js's own
+// getKey(type) reads it. (A related, deeper gap - entities that predate any configuration and
+// only ever had @key, never @ref - is covered separately by pb-view-annotate's getId()
+// fallback, exercised by the "Thurneysen" tests in the first describe block above.) Sets up the
 // linked state directly via XQuery against an existing, pristine persName ("Peter",
 // kbga-actors-27) so this test is self-contained rather than depending on hand-created
 // state that doesn't survive a clean app regeneration.

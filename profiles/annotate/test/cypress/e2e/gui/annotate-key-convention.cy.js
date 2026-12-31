@@ -153,8 +153,9 @@ describe('GUI: editing an annotation keeps the identifier convention it already 
 
     // ...and only there: the other attribute must not be submitted with a copy of the id, or the
     // annotation would gain a second identifier. Depending on the configuration that field
-    // either does not exist at all (legacy key="key" writes nothing but the id) or exists
-    // empty (the hidden label input of the id+label convention).
+    // either does not exist at all (the form template only declares the id field, and the
+    // label/link/gnd inputs are created on demand when a match is selected - see
+    // annotations.js' applyFieldValues) or exists empty.
     cy.get('#edit-form').then(($form) => {
       const field = $form[0].querySelector(`input[name="${otherKey}"]`);
       expect(field ? field.value : '', `@${otherKey} is not filled in by the editor`).to.eq('');

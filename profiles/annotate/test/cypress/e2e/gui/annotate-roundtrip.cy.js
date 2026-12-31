@@ -5,9 +5,9 @@
 // neither of them depends on the other being in a particular state:
 //
 //   * the DOCUMENT stores the entity's identity only - the attributes written by the shipped
-//     `fields="ref=id,key=label,link=link"` mapping: @ref (the id the annotation points at),
-//     @key (the label, slugified) and @link (the authority's own URL). Values come from the
-//     matched candidate at selection time and are never re-read from the register;
+//     connectors' `fields` mapping (see annotate-tei.html): @ref (the id the annotation points
+//     at), @key (the label, slugified) and @link (the authority's own URL). Values come from
+//     the matched candidate at selection time and are never re-read from the register;
 //   * the LOCAL REGISTER ENTRY stores prose for the register browsers plus the local id
 //     namespace that lets @ref resolve inside the app.
 //

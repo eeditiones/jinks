@@ -266,12 +266,19 @@ describe('entity id attributes: configuration is one knob, derived consistently'
         const doc = new DOMParser().parseFromString(String(html), 'text/html');
         const view = doc.querySelector('pb-view-annotate');
         expect(view, 'pb-view-annotate in the rendered editor page').to.not.be.null;
+        const lookup = doc.querySelector('pb-authority-lookup');
+        expect(lookup, 'pb-authority-lookup in the rendered editor page').to.not.be.null;
         const person = doc.querySelector('pb-authority[name="person"]');
         expect(person, 'the person authority in the rendered editor page').to.not.be.null;
+        const term = doc.querySelector('pb-authority[name="term"]');
+        expect(term, 'the term authority in the rendered editor page').to.not.be.null;
         return {
           key: view.getAttribute('key'),
           label: view.getAttribute('label'),
+          lookupKey: lookup.getAttribute('key'),
+          lookupLabel: lookup.getAttribute('label'),
           personFields: person.getAttribute('fields'),
+          termFields: term.getAttribute('fields'),
         };
       });
 
@@ -281,9 +288,10 @@ describe('entity id attributes: configuration is one knob, derived consistently'
 
   // The value is used in four independent places - the app config (context.json), the
   // generated server module (occurrence lookups), the rendered editor page
-  // (pb-view-annotate's own reading of an existing span) and the connectors' `fields=`
-  // mapping. They must not drift apart, and the label attribute is derived from the id
-  // attribute rather than configured per page.
+  // (pb-view-annotate's own reading of an existing span) and pb-authority-lookup, which hands
+  // it to the connectors so their `fields` mapping does not have to repeat it. They must not
+  // drift apart, and the label attribute is derived from the id attribute rather than
+  // configured per page.
   it('the id attribute is the same in context.json, the generated config module and the page', () => {
     readContext().then((configured) => {
       const expected = configured.features.annotate.configs.tei.key;
@@ -301,7 +309,7 @@ describe('entity id attributes: configuration is one knob, derived consistently'
     });
   });
 
-  it('derives the label attribute from the id attribute and maps the connectors to it', () => {
+  it('derives the label attribute from the id attribute and hands the pair to the connectors', () => {
     // key="key" (legacy) => no label attribute at all; key=<anything else> => the label goes
     // into @key. An explicit `label` may override the derivation for exotic combinations.
     readContext().then((configured) => {
@@ -312,18 +320,20 @@ describe('entity id attributes: configuration is one knob, derived consistently'
         expect(attributes.label, 'pb-view-annotate @label on the rendered page').to.eq(
           expectedLabel,
         );
-        if (expectedLabel === '') {
-          // Legacy: the id is the only thing written, exactly like upstream TEI Publisher.
-          // An empty (or absent) `fields` falls back to the connectors' own default, `key=id`.
-          expect(
-            attributes.personFields || 'key=id',
-            'legacy mode writes the id and nothing else',
-          ).to.eq('key=id');
-        } else {
-          expect(attributes.personFields, 'the id/label mapping follows the configuration').to.eq(
-            `${tei.key}=id,${expectedLabel}=label,link=link,gnd=extend:gnd`,
-          );
-        }
+        // pb-authority-lookup gets the same pair. Its connectors append the identity pair to
+        // their own `fields` mapping only if that mapping does not name an `id`/`label` source
+        // (see Registry.effectiveFields), so the mapping cannot drift from what the editor and
+        // the server module write.
+        expect(attributes.lookupKey, 'pb-authority-lookup @key').to.eq(tei.key);
+        expect(attributes.lookupLabel, 'pb-authority-lookup @label').to.eq(expectedLabel);
+        // The shipped template declares *extras* only, identically in both conventions: the
+        // match's own external URL for every type, plus the GND id for persons. An app
+        // importing further properties from its own reconciliation service adds pairs to the
+        // respective connector (nested connectors included).
+        expect(attributes.personFields, 'person connector declares extras only').to.eq(
+          'link=link,gnd=extend:gnd',
+        );
+        expect(attributes.termFields, 'term connector declares extras only').to.eq('link=link');
       });
     });
   });
