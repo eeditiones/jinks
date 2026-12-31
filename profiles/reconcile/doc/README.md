@@ -25,7 +25,10 @@ inside its own source — the target of the entity's first `<ptr>` if it has one
 to `https://d-nb.info/gnd/…`, otherwise the id itself. That is what the annotate profile's
 `fields="ref=id,key=label,link=link"` mapping writes into a document's `@link` attribute, so the
 match carries a usable link without a second round trip (see `annotations.xml`'s "Mapping matched
-fields to output attributes").
+fields to output attributes"). Every value written into a document is the authority's — or, for an
+entry created locally, the identity it was given: the local register contributes prose for the
+register readers and the id namespace `@ref` resolves against, never attribute values (see
+`annotations.xml`'s "What is copied into a local register entry").
 
 This profile only `depends` on `base10`. The **`registers` profile** (the one that adds the
 `/people`, `/places`, ... browse pages) is entirely optional: if it's installed, `GET

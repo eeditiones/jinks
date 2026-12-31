@@ -1431,13 +1431,30 @@
           a local entry from its authority stays a deliberate manual act: nothing in the register is
           overwritten silently.</para>
         <para>What ends up in the document is the identity, not the prose: the matched id in
-            <code>@ref</code>, a hyphenated form of the label in <code>@key</code>, and the
-          entry's own URL in <code>@link</code> (see <link linkend="connector-fields">Mapping
-          matched fields to output attributes</link>). Older documents storing just the id in
+            <code>@ref</code>, a hyphenated form of the label in <code>@key</code>, the entry's
+          own URL in <code>@link</code> (see <link linkend="connector-fields">Mapping matched
+          fields to output attributes</link>) and, for a person, the GND identifier in
+            <code>@gnd</code>. Older documents storing just the id in
             <code>@key</code> — the original convention, still emitted when a register entry has
           no separate id — keep working: when resolving an entry, the stylesheet takes the first of
             <code>@ref</code> and <code>@key</code> that actually resolves to a register entry, so
           an id in either attribute is found.</para>
+        <para>A document therefore stands on its own: the identity attributes are all it needs to
+          be rendered, indexed and resolved. The local entry has exactly two purposes — it gives a
+          human a place to read and maintain the entity's prose in the register browsers, and it
+          gives the application an id namespace in which <code>@ref</code> resolves to an entry
+          (and thus to a register page). Nothing in the document is ever re-read from it.</para>
+        <para>Which is also why an annotation keeps working when its local entry is missing — the
+          normal state for an entity that was copied from an authority but never edited locally,
+          and after any reinstall that resets the shipped register files. The document and its
+          rendering are then unchanged; only the detail popup behaves differently: with no local
+          entry it asks the authority for a preview, and if that does not know the id either it
+          degrades to “not found” without touching the document.</para>
+        <para>Since the files under <code>data/registers</code> are part of the application, they
+          are only a starting point: regenerating or reinstalling the app resets them to the shipped
+          state, which for local copies means they are gone. Again harmless — the documents keep
+          their identity attributes, and the entry reappears as soon as the match is selected once
+          more in the editor (an existing entry is never overwritten, see above).</para>
       </section>
     </section>
     <section xml:id="register-customize">

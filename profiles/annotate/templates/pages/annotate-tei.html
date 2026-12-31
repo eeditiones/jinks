@@ -243,14 +243,15 @@
              query() items already carry the link, so reading it off the item is one round trip
              cheaper and works uniformly for connectors that have no /extend at all.
 
-             NOTE on @key vs @ref: base10's generic teipublisher.odd resolves an entity reference
-             with `head((@key, @ref))` - @key first - while this app (config.json's keyMap, and
-             pb-view-annotate's getKey()) treats @ref as the id and @key as the label. With both
-             written, the *client-side* popup (keyMap -> ref) is correct; the *server-side*
-             rendering of such a span falls back to showing the @key slug instead of resolving
-             the entity. The editor therefore only clears/re-fills @key on selection (see
-             annotations.js' resetAuthorityFields/authoritySelected) rather than leaving whatever
-             a previous match put there. -->
+             NOTE on @key vs @ref: this app treats @ref as the id and @key as the label (see
+             config.json's keyMap and pb-view-annotate's getKey()). The generic teipublisher.odd
+             used to resolve an entity reference with `head((@key, @ref))` - @key first - which
+             made a span carrying both render as the @key slug instead of resolving the entity.
+             That is fixed in the ODD itself now: it takes the first of @key/@ref which actually
+             resolves to a register entry, so @key=<label> + @ref=<id> resolves to the entry while
+             documents that only ever stored the id in @key keep working too. The editor still
+             clears and re-fills @key on selection (see annotations.js' resetAuthorityFields/
+             authoritySelected) so a new match never inherits a stale label. -->
 
         <pb-authority connector="Custom" name="organization" edit="" fields="ref=id,key=label,link=link">
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
