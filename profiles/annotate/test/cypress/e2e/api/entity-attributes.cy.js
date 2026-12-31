@@ -25,6 +25,9 @@
 //      else - that is how the editor clears a field the user emptied.
 //   4. Reading (occurrence counts, register lookup) considers both attributes, so a document
 //      of the "other" convention still resolves inside this app.
+//   5. The authority a match came from is written as @source when a connector's `fields` mapping
+//      asks for it (`source=connector`, see the profile's annotate-tei.html) - as an ordinary
+//      property, so it is preserved by later edits that do not mention it.
 //
 // The payloads used below are the shapes annotations.js actually submits: the id under the
 // name of the annotation's own id attribute, plus the mapped label/link/gnd fields.
@@ -54,6 +57,8 @@ const fixture = `<TEI xmlns="http://www.tei-c.org/ns/1.0">
       <p xml:id="legacy"><persName key="legacy-id">Alpha</persName></p>
       <p xml:id="refstyle"><persName key="Ref-Label" ref="ref-style-id">Beta</persName></p>
       <p xml:id="extras"><persName key="attr-owner" type="person" corresp="#other">Gamma</persName></p>
+      <p xml:id="provenance"><persName key="prov-id">Epsilon</persName></p>
+      <p xml:id="provenance-reedit"><persName ref="gnd-118540238" key="Goethe" source="gnd">Zeta</persName></p>
       <p xml:id="uriref"><persName ref="http://d-nb.info/gnd/118559796">Kant</persName></p>
     </body>
   </text>
@@ -193,6 +198,36 @@ describe('entity id attributes: @key vs @ref', () => {
       });
   });
 
+  it('writes the authority a match came from as @source, and keeps it on a later edit', () => {
+    // A `fields="...,source=connector"` mapping (see the profile's annotate-tei.html) submits the
+    // authority's name as an ordinary property called "source", so it is written like any other
+    // mapped property. The token itself is resolved by the connector (Registry.connectorId); the
+    // editor only ever submits a property map.
+    nodeIdOf("//tei:text/tei:body/tei:p[@*[local-name()='id']='provenance']/tei:persName")
+      .then((nodeId) => modify(nodeId, { ref: 'gnd-118540238', key: 'Goethe', source: 'gnd' }))
+      .then((doc) => {
+        expect(
+          person(doc, 'provenance').attrs,
+          'the provenance is written next to the id',
+        ).to.include({
+          ref: 'gnd-118540238',
+          source: 'gnd',
+        });
+        // Re-opening an existing annotation and changing something else: the editor only submits
+        // the fields it has a form field for, and an unmapped attribute must survive (rule 2) -
+        // otherwise @source would be silently dropped the first time a user edits the entity.
+        return nodeIdOf(
+          "//tei:text/tei:body/tei:p[@*[local-name()='id']='provenance-reedit']/tei:persName",
+        ).then((id) => modify(id, { ref: 'gnd-118540239' }));
+      })
+      .then((doc) => {
+        const persName = person(doc, 'provenance-reedit');
+        expect(persName.attrs, '@source survives a later edit').to.have.property('source', 'gnd');
+        expect(persName.attrs, 'the id is the new one').to.have.property('ref', 'gnd-118540239');
+        expect(persName.attrs, 'the label survives too').to.have.property('key', 'Goethe');
+      });
+  });
+
   it('never introduces an id attribute the editor did not submit', () => {
     nodeIdOf("//tei:text/tei:body/tei:p[@*[local-name()='id']='legacy']/tei:persName")
       .then((nodeId) => modify(nodeId, { key: 'legacy-id2' }))
@@ -327,13 +362,15 @@ describe('entity id attributes: configuration is one knob, derived consistently'
         expect(attributes.lookupKey, 'pb-authority-lookup @key').to.eq(tei.key);
         expect(attributes.lookupLabel, 'pb-authority-lookup @label').to.eq(expectedLabel);
         // The shipped template declares *extras* only, identically in both conventions: the
-        // match's own external URL for every type, plus the GND id for persons. An app
-        // importing further properties from its own reconciliation service adds pairs to the
-        // respective connector (nested connectors included).
+        // match's own external URL for every type, the GND id for persons, and the authority a
+        // match came from (`source=connector`, see the template's own comment) - one pair is
+        // added to the respective connector (nested connectors included).
         expect(attributes.personFields, 'person connector declares extras only').to.eq(
-          'link=link,gnd=extend:gnd',
+          'link=link,gnd=extend:gnd,source=connector',
         );
-        expect(attributes.termFields, 'term connector declares extras only').to.eq('link=link');
+        expect(attributes.termFields, 'term connector declares extras only').to.eq(
+          'link=link,source=connector',
+        );
       });
     });
   });

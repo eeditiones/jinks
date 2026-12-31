@@ -6,7 +6,8 @@
 //
 //   * the DOCUMENT stores the entity's identity only - the attributes written by the shipped
 //     connectors' `fields` mapping (see annotate-tei.html): @ref (the id the annotation points
-//     at), @key (the label, slugified) and @link (the authority's own URL). Values come from
+//     at), @key (the label, slugified), @link (the authority's own URL) and @source (the
+//     authority it came from, see `source=connector`). Values come from
 //     the matched candidate at selection time and are never re-read from the register;
 //   * the LOCAL REGISTER ENTRY stores prose for the register browsers plus the local id
 //     namespace that lets @ref resolve inside the app.
@@ -278,12 +279,16 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
         expect(span.getAttribute('key')).to.eq(GND_KEY);
         expect(span.getAttribute('link')).to.eq(GND_URI);
         expect(span.getAttribute('gnd')).to.eq(GND_URI);
+        // The authority the match came from, resolved by the connector itself (GND's own
+        // prefix) rather than a value of the candidate - `source=connector` in annotate-tei.html.
+        expect(span.getAttribute('source')).to.eq('gnd');
         // Exactly the mapped attributes - nothing inferred, nothing else copied.
         expect(Array.from(span.attributes).map((a) => a.name).sort()).to.deep.eq([
           'gnd',
           'key',
           'link',
           'ref',
+          'source',
         ]);
       });
 
@@ -301,6 +306,7 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
         key: GND_KEY,
         link: GND_URI,
         ref: GND_ID,
+        source: 'gnd',
       }),
     ]);
   });
@@ -415,5 +421,64 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
     annotationProjection().should('deep.eq', [
       JSON.stringify({ key: 'Unbekannt', ref: localOnly }),
     ]);
+  });
+
+  it("keeps each annotation's own authority, even after another match was selected in the same session", () => {
+    // A `fields` mapping writes its targets into hidden inputs created on selection (see
+    // annotate.js' applyFieldValues), and those inputs outlive the annotation they were created
+    // for. Editing a *different* annotation afterwards must therefore not write the earlier
+    // match's values into it: showForm() resets the form and pre-fills it from the annotation's
+    // own attributes, so an annotation recording @source="person" keeps it even though the
+    // hidden input still exists from the previous selection.
+    resetDocument(
+      `<persName ref="${GND_ID}" key="${GND_KEY}" link="${GND_URI}" source="gnd">Piet Heyn</persName>` +
+        ` and <persName ref="kbga-actors-27" key="Barth-Peter" source="person">Peter Barth</persName>`,
+    );
+    removeRegisterEntry();
+    cy.intercept('GET', lobidRecord, { fixture: 'gnd-record.json' });
+
+    cy.visit(annotateUrl, { auth });
+    cy.get('pb-view-annotate').shadow().find('#view').should('contain.text', 'Piet Heyn');
+    cy.wait(3000);
+
+    // Edit the first entity, then link it to a *different* authority than the one it came from -
+    // this is what creates the hidden `source` input for the rest of the page session.
+    cy.get('.annotation.authority').contains('Piet Heyn').scrollIntoView().click({ force: true });
+    cy.wait(500);
+    cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
+    cy.wait(1000);
+    cy.window().then((win) => {
+      win.pbEvents.emit('pb-authority-select', 'transcription', {
+        properties: { ref: GND_ID, key: GND_KEY, source: 'local' },
+      });
+    });
+    cy.get('input[name="source"]').should('have.value', 'local');
+    cy.wait(2000); // the selection is saved (autoSave) before moving on
+
+    // Now edit the second entity in the same session: its own @source, not the leftover "local".
+    cy.get('.annotation.authority').contains('Peter Barth').scrollIntoView().click({ force: true });
+    cy.wait(500);
+    cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
+    cy.wait(1000);
+    cy.get('input[name="source"]').should('have.value', 'person');
+
+    cy.intercept('PUT', '**/api/annotations/merge/**').as('save');
+    cy.get('#document-save').should('be.visible').click();
+    cy.get('#commit button:not(.close-panel)').first().click();
+    cy.wait('@save').its('response.statusCode').should('eq', 200);
+
+    cy.request({ method: 'GET', url: documentUrl })
+      .its('body')
+      .should((body) => {
+        const spans = new DOMParser()
+          .parseFromString(body, 'application/xml')
+          .getElementsByTagName('persName');
+        expect(spans, 'both annotations are still there').to.have.length(2);
+        // The re-selected entity records the authority it was just linked to ...
+        expect(spans[0].getAttribute('source')).to.eq('local');
+        // ... while the other one keeps its own, untouched.
+        expect(spans[1].getAttribute('source')).to.eq('person');
+        expect(spans[1].getAttribute('ref')).to.eq('kbga-actors-27');
+      });
   });
 });

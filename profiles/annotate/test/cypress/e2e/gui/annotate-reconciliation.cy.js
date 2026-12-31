@@ -42,6 +42,19 @@ const xquery = (code) =>
     body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[${code}]]></text></query>`,
   });
 
+// Selecting a match from an authority which is not the local register copies its record into the
+// register (Custom.select), which changes what later searches and ranking tests see. Remove the
+// entry a test created again, as the roundtrip GUI spec does for its own copy.
+const removeRegisterEntry = (id) =>
+  xquery(`
+    declare namespace tei = "http://www.tei-c.org/ns/1.0";
+    let $persons := doc("${appRoot}/data/registers/persons.xml")
+    return
+      if ($persons//tei:person[@xml:id = "${id}"]) then
+        (update delete $persons//tei:person[@xml:id = "${id}"], "deleted")
+      else "absent"
+  `).its('status').should('eq', 200);
+
 describe('Web annotation editor: reconciling an entity against our own endpoint', () => {
   const docPath = 'sermons/27004.xml';
   const annotateUrl = `/${docPath}?template=annotate-tei.html&odd=annotations&view=single`;
@@ -97,6 +110,10 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
           const fields = person.getAttribute('fields') || '';
           expect(fields, 'the mapping writes the authority link').to.include('link=link');
           expect(fields, 'the mapping writes the GND id').to.include('gnd=extend:gnd');
+          expect(
+            fields,
+            'the mapping records which authority a match came from',
+          ).to.include('source=connector');
           // The identity pair comes from the lookup, not from a literal mapping - otherwise the
           // connector could disagree with the editor and the server module.
           expect(fields, 'the mapping leaves the id to the lookup').to.not.include('=id');
@@ -169,6 +186,10 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
       const values = [...$inputs].map((el) => el.value);
       expect(values, 'input values on the page').to.include('kbga-actors-403');
     });
+    // Provenance: the mapping asks for the authority which produced the match
+    // (`source=connector`), which for a hit from the wrapper's own register resolves to that
+    // register's name - here "person", the register whose entries those are.
+    cy.get('input[name="source"]').should('have.value', 'person');
   });
 });
 
@@ -215,6 +236,57 @@ describe('Web annotation editor: mapping a match\'s fields to output attributes'
     // "link" is read straight off the candidate item now (no /extend round trip needed) - for
     // a GND match that is the lobid/d-nb URI of the record.
     cy.get('input[name="link"]').should('have.value', 'https://d-nb.info/gnd/137224435');
+    // Which authority answered is recorded too (`source=connector`) — but note this demo's local
+    // register already holds a copy of gnd-137224435 ("Sailer, Hieronymus"), and a local hit wins
+    // over the identical id from GND (Custom.query dedups by id, local first). So the truthful
+    // provenance here is the register the match actually came from, not the GND connector which
+    // also knows that id.
+    cy.get('input[name="source"]').should('have.value', 'person');
+  });
+
+  it('records a GND match as gnd, not as the wrapper\'s register', () => {
+    // "Goethe" is answered by several connectors at once (the local register has its own copy of
+    // the poet, the reconciliation service matches the same actors register, and lobid.org knows
+    // many more people of that name), so pick a candidate whose badge says GND explicitly rather
+    // than relying on the order of the list. Whichever GND person that is, the recorded
+    // provenance must be that connector's own token - its `prefix` ("gnd") - not the wrapper's
+    // register name and not the display-oriented "GND".
+    cy.visit(annotateUrl, { auth });
+    cy.wait(4000);
+    cy.get('.annotation.authority').contains('Ger').scrollIntoView().click({ force: true });
+    cy.wait(500);
+    cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
+    cy.wait(1000);
+
+    cy.get('pb-authority-lookup').shadow().find('input#query').clear().type('Goethe');
+    cy.wait(2500);
+    cy.get('pb-authority-lookup')
+      .shadow()
+      .find('li')
+      .filter((index, li) => {
+        const badge = li.querySelector('span.source');
+        return badge && badge.textContent.trim() === 'GND';
+      })
+      .first()
+      .find('button[title="link to"]')
+      .click({ force: true });
+    cy.wait(2000);
+
+    let createdId;
+    cy.get('input[name="ref"]')
+      .should(($input) => {
+        expect($input.val(), 'a GND candidate id').to.match(/^gnd-/);
+      })
+      .invoke('val')
+      .then((id) => {
+        createdId = id;
+      });
+    cy.get('input[name="source"]').should('have.value', 'gnd');
+
+    // The register copy this selection created must not outlive the test: it would enter the
+    // candidate ranking of every later search (and of the reconciliation API specs) as a person
+    // of that name - confirmed by exactly that failure when this cleanup was missing.
+    cy.then(() => removeRegisterEntry(createdId));
   });
 
   it('does not leave identifiers of a previously selected match behind', () => {

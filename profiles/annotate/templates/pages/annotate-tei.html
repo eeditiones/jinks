@@ -257,6 +257,17 @@
          and it works for connectors which have no /extend at all. It deliberately replaces the
          earlier `link=extend:link`.
 
+         `source=connector` is the one source which does not read the match at all: it resolves to
+         the connector itself, i.e. to the authority which produced this match, so the annotation
+         records where the entity came from (`@source` on the persName/placeName/...). It is a
+         short machine-friendly token, not the display-oriented `provider` property ("GND",
+         "Reconciliation (gnd)"): the connector's own `source` attribute if it has one, else its
+         `prefix` (GND below -> "gnd"), else its type in lower case ("ReconciliationService" ->
+         "reconciliation"). Inside a Custom wrapper the token names the connector which actually
+         answered - the nested service, or the wrapper's register by name for a local hit - and the
+         nested ReconciliationService below states `source="reconc"` so its matches are not
+         recorded as the generic "reconciliation". See Registry.resolveConnectorId.
+
          NOTE on @key vs @ref: the id goes into whichever attribute config.json's `key` names and
          the label into the derived one (see pb-view-annotate's getKey()). The generic
          teipublisher.odd used to resolve an entity reference with `head((@key, @ref))` - @key
@@ -281,7 +292,8 @@
         <pb-authority connector="Custom" name="work" edit="" fields="link=link">
             <pb-authority connector="GND" prefix="gnd" />
         </pb-authority>
-        <pb-authority connector="GND" name="term" prefix="gnd" fields="link=link"></pb-authority>
+        <pb-authority connector="GND" name="term" prefix="gnd"
+            fields="link=link,source=connector"></pb-authority>
         <!-- Person's Custom wraps two nested connectors, unlike the single-connector types
              above: a match can come from either one (or the local register), and
              Custom.fetchExtend() tries each nested connector in turn with the same requested
@@ -292,7 +304,8 @@
              results are concatenated in document order (Custom.query() in custom.js), so
              ReconciliationService is listed first here to put this profile's own reconciliation
              matches ahead of GND's in the candidate list. -->
-        <pb-authority connector="Custom" name="person" edit="" fields="link=link,gnd=extend:gnd">
+        <pb-authority connector="Custom" name="person" edit=""
+            fields="link=link,gnd=extend:gnd,source=connector">
             <!-- Generic OpenRefine Reconciliation API (0.2 + 1.0-draft) connector, decoupled
                  from any particular server via "endpoint" — adjust to point at whichever
                  reconciliation service you want (defaults here to this repo's own local
@@ -314,11 +327,13 @@
                  GND (a genuinely different id space, hence "gnd" below) or any other
                  reconciliation service that mints its own, unrelated ids - just not for one
                  that reconciles against this exact register. -->
+            <!-- Provenance comes from `source`, not from `prefix`: it only names this connector in
+                 a `fields="…,source=connector"` mapping (see above), and has no effect on ids. -->
             <!-- A nested connector may declare its own `fields` (e.g.
                  fields="thesaurus=extend:thesaurus") when its service exposes properties the
                  others do not: the matches it returns use that mapping, with this wrapper's
                  list filling in whatever it does not name. -->
-            <pb-authority connector="ReconciliationService"
+            <pb-authority connector="ReconciliationService" source="reconc"
                 endpoint="/exist/apps/tp-reconc/api/reconcile" type="person"></pb-authority>
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
