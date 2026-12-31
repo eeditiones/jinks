@@ -549,6 +549,43 @@
         <guimenuitem>Admin</guimenuitem> /<guimenuitem>App Generator</guimenuitem>. In the form,
       make sure to choose the ODD called "Annotations" and select "Annotation Editing" as
       template.</para>
+    <section xml:id="annotation-identifier">
+      <title>Configuring the entity identifier</title>
+      <para>Which attributes an entity annotation writes is one app-wide setting, not a per-type
+        decision: <option>key</option> in <filename>config.json</filename>'s
+          <option>features.annotate.configs.&lt;doctype&gt;</option> block names the attribute that
+        holds the entity's <emphasis>id</emphasis>. Its default is <code>"key"</code> — the id goes
+        into <literal>@key</literal> and nothing else is written, exactly as TEI Publisher has
+        always done it. Setting it to <code>"ref"</code> (as the reconciliation demo app does) is
+        what selects the id+label convention:</para>
+      <programlisting language="json" xml:space="preserve"><![CDATA[{
+    "features": {
+        "annotate": {
+            "configs": {
+                "tei": {
+                    "key": "ref"
+                }
+            }
+        }
+    }
+}]]></programlisting>
+      <para>The <emphasis>label</emphasis> attribute is derived from <option>key</option> and is
+        empty for the default: with <code>"key"</code> nothing but the id is written, for any other
+        value the canonicalized label goes into <literal>@key</literal> (so with
+          <code>"ref"</code> the id lands in <literal>@ref</literal> and the label in
+          <literal>@key</literal>). An explicit <option>label</option> overrides the derivation for
+        exotic combinations, e.g. <code>"key": "corresp", "label": "key"</code>.</para>
+      <para>The editor, the generated server module and the connectors' <option>fields</option>
+        mapping all read that one pair, so they cannot disagree; see <link
+          linkend="connector-fields">Mapping matched fields to output attributes</link> above for
+        how a connector declares which additional properties it imports, and for the effect the
+        pair has on such a mapping.</para>
+      <para>Both settings are read leniently and neither rewrites anything: whichever attribute an
+        existing annotation already stores its id in keeps holding it after an edit (a document is
+        never migrated from one convention to the other, so a collection may hold both shapes), and
+        attributes the editor does not map are preserved when an annotation is modified. An app
+        which declares nothing therefore keeps reading and writing exactly what it always did.</para>
+    </section>
     <section xml:id="annotation-authorities">
       <title>Configuring Authorities</title>
       <para>In its current state, TEI Publisher supports the following external authorities for
@@ -651,22 +688,22 @@
         <title>Mapping matched fields to output attributes</title>
         <para>By default, selecting a matched entry writes just one value — its id — into the
           annotation's reference/key attribute (the same one editable in the "Annotation Details"
-          panel). Any connector can instead be configured, via a <option>fields</option> attribute
-          on its <sgmltag>pb-authority</sgmltag> element, to write <emphasis>several</emphasis> of
-          the match's fields into several different, independently named output attributes — for
-          example the matched entry's <emphasis>name</emphasis> into the reference/key attribute and
-          its <emphasis>id</emphasis> into a separate one, rather than the id going to both purposes
-          at once:</para>
+          panel); an app which configures a separate label attribute (see <link
+            linkend="annotations-config">Configuring Annotations</link>) writes the match's name as
+          well. A connector can be configured, via a <option>fields</option> attribute on its
+          <sgmltag>pb-authority</sgmltag> element, to write <emphasis>additional</emphasis>
+          properties of the match into further, independently named output attributes — for example
+          its name into its own attribute and its id into another, rather than the id going to both
+          purposes at once:</para>
         <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="ReconciliationService" name="person" endpoint="..." type="person"
-    fields="key=label,ref=id"/&gt;</programlisting>
+    fields="ref=id,key=label,link=link"/&gt;</programlisting>
         <para>The value is a comma-separated list of <code>target=source</code> pairs. Each
-            <emphasis>target</emphasis> is the name of an output attribute — it only actually ends
-          up on the inserted TEI element if there is also a form field with a matching
-              <option>name</option> for the current annotation type (see <link
-            linkend="annotations-config">Configuring Annotations</link> below); a target with no
-          corresponding form field is silently ignored, not an error, so a <option>fields</option>
-          mapping can freely name a target that only some annotation types have a field for.
-          Recognized <emphasis>source</emphasis> values are:<variablelist>
+            <emphasis>target</emphasis> is the name of an output attribute. You do
+            <emphasis>not</emphasis> have to declare a form field for it: the annotation form only
+          carries the visible id field, and a hidden input is created for any other target as soon
+          as a match provides a value for it. Adding a mapping here is therefore the only edit
+          required, and a target which no match ever provides simply never appears. Recognized
+            <emphasis>source</emphasis> values are:<variablelist>
             <varlistentry>
               <term>id</term>
               <listitem>
@@ -693,8 +730,8 @@
                     <literal>https://www.geonames.org/…</literal>, or — for a local register entry —
                   the target of its first <sgmltag>ptr</sgmltag>. It is a property of the match
                   itself, not something fetched per service, so it works uniformly across all
-                  connectors, e.g. <literal>fields="ref=id,key=label,link=link"</literal> written
-                  into a <option>link</option> form field.</para>
+                  connectors, e.g. <literal>fields="link=link"</literal> written into a
+                    <option>link</option> attribute.</para>
               </listitem>
             </varlistentry>
             <varlistentry>
@@ -705,43 +742,64 @@
                   below, the only connector that currently supports this source form.</para>
               </listitem>
             </varlistentry>
-          </variablelist>Leaving <option>fields</option> unset reproduces the previous, single-id
-          behaviour exactly, so existing configurations keep working unchanged.</para>
+          </variablelist></para>
+        <para>A <option>fields</option> mapping normally does not mention the entity's identity at
+          all. The <sgmltag>pb-authority-lookup</sgmltag> element receives the app's configured
+            <option>key</option> and <option>label</option> attributes (the same pair the editor and
+          the generated server module use — see the <link linkend="annotations-config">config
+            section</link> below) and hands them on to its connectors. Each connector appends
+            <code>&lt;key&gt;=id</code> to its mapping unless the mapping already names an
+            <code>id</code> source, and <code>&lt;label&gt;=label</code> if a label attribute is
+          configured and the mapping does not already name a <code>label</code> source. The mapping
+          above and <literal>fields="link=link"</literal> therefore produce the same identity; the
+          latter is what the shipped profiles use. You may still name the identity yourself — wholly
+          or in part — if you need to, e.g. to write the id into an attribute other than the
+          configured one for a particular authority.</para>
+        <para>Leaving <option>fields</option> unset — or setting it to the empty string — reproduces
+          the previous single-id behaviour: the id goes into the reference/key attribute and nothing
+          else is written (plus the label, if one is configured). Existing configurations keep
+          working unchanged.</para>
+        <para>A connector nested inside a <option>Custom</option> connector may declare its own
+            <option>fields</option> as well, and that is the recommended way to federate services
+          with different property sets: matches returned by the nested connector use its own
+          mapping, while the enclosing wrapper's mapping fills in every target the nested one does
+          not name. Where both declare the same target, the nested (more specific) one wins.</para>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person" fields="link=link,gnd=extend:gnd"&gt;
+    &lt;pb-authority connector="ReconciliationService" endpoint="..." type="person"
+        fields="thesaurus=extend:thesaurus"/&gt;
+    &lt;pb-authority connector="GND" prefix="gnd"/&gt;
+&lt;/pb-authority&gt;</programlisting>
+        <para>Here a match from the reconciliation service also gains a
+            <option>thesaurus</option> attribute, while a match from GND — or from the local
+          register the wrapper searches itself — does not; every match still gets the authority
+            <option>link</option> and, for a person, the GND id.</para>
         <caution>
           <para>Moving the id to a target other than the reference/key attribute — as the
-                <literal>ref=id</literal> examples above do — needs one more piece of
-            configuration to work cleanly. The editor's click-to-view popup (a separate mechanism
-            from the edit form, unaware of any particular <option>fields</option> mapping) has to
-            be told which attribute now holds the id for that annotation type, via a
-                <option>keyMap</option> entry in this app's own <filename>config.json</filename>:</para>
+                <literal>ref=id</literal> example above does — is configured once for the whole app:
+              <option>key</option> (and, normally derived from it, <option>label</option>) in
+                <filename>config.json</filename>'s
+                <option>features.annotate.configs.&lt;doctype&gt;</option> block:</para>
           <programlisting language="json" xml:space="preserve"><![CDATA[{
     "features": {
         "annotate": {
             "configs": {
                 "tei": {
-                    "key": "key",
-                    "keyMap": {
-                        "person": "ref",
-                        "organization": "ref",
-                        "place": "ref",
-                        "work": "ref"
-                    }
+                    "key": "ref"
                 }
             }
         }
     }
 }]]></programlisting>
-          <para>Only the types you actually reconfigure with a non-default <option>fields</option>
-            need an entry here — a type left on the implicit default (the id going straight into
-            the reference/key attribute, as if <option>fields</option> were unset) keeps working
-            with no <option>keyMap</option> entry at all. As a safety net, the popup also falls
-            back to the plain <literal>@key</literal> attribute for any annotation where its
-            configured id attribute is missing — so an entity tagged before a
-                <option>fields</option>/<option>keyMap</option> change, or one created against a
-            type you haven't reconfigured yet, still shows its real details rather than
-                <emphasis>"Entity not found"</emphasis>. Still, set <option>keyMap</option>
-            explicitly for any reconfigured type: it is the documented, guaranteed behaviour,
-            rather than relying on that fallback.</para>
+          <para>The editor page, the generated server module and the connectors' <option>fields</option>
+            mapping all read that one pair, so they cannot disagree — and it applies to every
+            annotation type, so there is no per-type map to maintain. (The
+                <option>keyMap</option> setting of earlier versions is gone for that reason, and no
+            shipped profile sets it.) As a safety net, the click-to-view popup falls back to the
+            plain <literal>@key</literal> attribute for an annotation where its configured id
+            attribute is missing — so an entity tagged before such a change, or one hand-written
+            with the id in @key, still shows its real details rather than
+                <emphasis>"Entity not found"</emphasis>. Entities created through the editor always
+            carry the id in the configured attribute.</para>
         </caution>
         <figure>
             <title>Clicking an already-tagged person entity: the popup shows the entity's real
