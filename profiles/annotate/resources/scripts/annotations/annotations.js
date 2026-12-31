@@ -261,11 +261,26 @@ document.addEventListener("pb-page-loaded", () => {
 	 * Registry.buildProperties docs) name a property with no corresponding input for this
 	 * annotation type without failing the whole update.
 	 *
-	 * @param {Object} data map of form field name -> value
+	 * With `createMissing` set, a hidden input is created for such a target first. The form
+	 * template only declares the id field itself (see annotate-tei.html): which other targets an
+	 * entity annotation gets is decided by the connectors' `fields` mapping, so those inputs only
+	 * exist once a match actually produced a value for them. Creating them here keeps
+	 * clearAuthorityFields() honest at the same time - it clears every named field in the
+	 * container, so a value written for one match cannot linger after selecting another which has
+	 * no such property.
+	 *
+	 * @param {Object} data the properties to write, name -> value
+	 * @param {boolean} [createMissing] whether to create a hidden input for an unknown target
 	 */
-	function applyFieldValues(data) {
+	function applyFieldValues(data, createMissing = false) {
 		Object.keys(data).forEach((key) => {
-			const field = form.querySelector(`[name="${key}"]`);
+			let field = form.querySelector(`[name="${key}"]`);
+			if (!field && createMissing) {
+				field = document.createElement("input");
+				field.type = "hidden";
+				field.name = key;
+				(refInput[0]?.parentElement || form).appendChild(field);
+			}
 			if (field) {
 				if (field.type === "checkbox") {
 					const values = Array.isArray(data[key])
@@ -424,8 +439,11 @@ document.addEventListener("pb-page-loaded", () => {
 		// Apply the mapped properties onto a clean slate (see clearAuthorityFields): only the
 		// targets this particular candidate actually resolved are written, so any other
 		// identifier the form still holds is by definition left over from an earlier selection.
+		// Targets the form template does not declare are created as hidden inputs - which ones
+		// exist depends entirely on the connectors' `fields` mapping, so the page cannot list
+		// them up front.
 		clearAuthorityFields();
-		applyFieldValues(properties);
+		applyFieldValues(properties, true);
 
 		if (autoSave) {
 			save();

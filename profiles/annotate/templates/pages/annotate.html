@@ -134,8 +134,10 @@
              pb-view-annotate, which reads them when showing an existing annotation and when
              writing a new one, so page, server module and connectors cannot drift apart (see
              test/cypress/e2e/api/entity-attributes.cy.js).
-             keyMap is still supported by pb-view-annotate as a per-type override of `key`, but
-             is not used here: one attribute pair applies to every type in this app. -->
+             The same pair goes to pb-authority-lookup, which lets a connector's `fields` mapping
+             name only the extra properties it wants (see annotate-tei.html) - the id and label
+             pair is filled in from here. No per-type map: one attribute pair applies to every
+             annotation type in this app. -->
         <pb-view-annotate id="view1" src="document1" odd="[[ if ($doctype = 'tei') then 'annotations' else $doctype || '-annotations']]"
             key="[[ $context?features?annotate?configs?($doctype)?key ]]"
             label="[[

@@ -176,7 +176,15 @@
     [% endtemplate %]
 
     [% template authority-config %]
-    <pb-authority-lookup subscribe="transcription" emit="transcription">
+    <!-- No `fields` mapping here at all: every connector then writes just the entity's id (and
+         the label, if the app configures one) - see annotate-tei.html for the full explanation
+         and for how to import extra properties from a reconciliation service. -->
+    [% let $doctype = config:document-type(root($doc?content)/*) %]
+    [% let $config = $context?features?annotate?configs($doctype) %]
+    [% let $key = $config?key %]
+    [% let $label = if (exists($config?label)) then $config?label else if ($key = 'key') then '' else 'key' %]
+    <pb-authority-lookup subscribe="transcription" emit="transcription"
+        key="[[ $key ]]" label="[[ $label ]]">
         <pb-authority connector="Custom" name="organization" edit="">
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
@@ -198,5 +206,9 @@
                 endpoint="/exist/apps/tp-reconc/api/reconcile" type="person"></pb-authority>
         </pb-authority>
     </pb-authority-lookup>
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
     [% endtemplate %]
 </template>
