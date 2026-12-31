@@ -126,7 +126,13 @@ describe('GUI: editing an annotation keeps the identifier convention it already 
 
   it('shows the id of an annotation that stores it elsewhere, and puts it back on save', () => {
     cy.visit(annotateUrl, { auth });
-    cy.get('pb-view-annotate').shadow().find('#view').should('contain.text', TEXT);
+    // Generous timeout: pb-view-annotate fetches the document asynchronously, and on a container
+    // whose ODDs were just recompiled that can take well over the 4s a retryable assertion waits
+    // by default (which shows up as "rendered nothing" rather than as a slow request).
+    cy.get('pb-view-annotate', { timeout: 20000 })
+      .shadow()
+      .find('#view')
+      .should('contain.text', TEXT);
     cy.wait(3000); // let pb-view-annotate finish its initial render before interacting
 
     // Open the existing annotation's form the way a user does it: click the span, then its
