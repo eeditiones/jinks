@@ -735,6 +735,42 @@
               </listitem>
             </varlistentry>
             <varlistentry>
+              <term>connector</term>
+              <listitem>
+                <para>the authority which produced this match — <emphasis>not</emphasis> a value
+                  taken from the matched entry, but the connector itself. This is how an
+                  annotation can record where an entity came from, e.g.
+                    <literal>fields="link=link,source=connector"</literal> writes the authority into
+                  a <option>source</option> attribute (TEI's own <code>@source</code> is available
+                  on every element, so this is valid TEI, and it is the same attribute a copied
+                  local-register entry already uses for its provenance).</para>
+                <para>The token is short and machine-friendly, unlike the display-oriented
+                    <option>provider</option> property (<emphasis>"GND"</emphasis>,
+                    <emphasis>"Reconciliation (gnd)"</emphasis>). It is, in order of precedence: the
+                  connector's own <option>source</option> attribute, if it declares one; else its
+                    <option>prefix</option> (which already names the authority its ids are prefixed
+                  with, e.g. <literal>gnd</literal>); else its type in lower case with a trailing
+                  <emphasis>Service</emphasis> dropped
+                  (<literal>ReconciliationService</literal> becomes
+                    <literal>reconciliation</literal>). Declare <option>source</option> for a service
+                  which has no prefix of its own, so its matches are not all recorded as the generic
+                  type — or when two services of the same type are federated and should stay
+                  distinguishable:</para>
+                <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person" fields="link=link,source=connector"&gt;
+    &lt;pb-authority connector="ReconciliationService" source="tp-reconc"
+        endpoint="..." type="person"/&gt;
+    &lt;pb-authority connector="GND" prefix="gnd"/&gt;
+&lt;/pb-authority&gt;</programlisting>
+                <para>Because the token names the connector which actually answered, a single
+                  mapping on the wrapper is enough for all of them: inside a
+                    <option>Custom</option> wrapper it resolves per match (here
+                    <literal>tp-reconc</literal> or <literal>gnd</literal>), and for a hit from the
+                  wrapper's own register it is that register's name (<literal>person</literal>) —
+                  not the wrapper's. The value is written where the mapping says, so it is one
+                  attribute on the annotation element.</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
               <term>extend:propertyId</term>
               <listitem>
                 <para>a property fetched from the service's data-extension endpoint — see <link
@@ -752,7 +788,9 @@
             <code>id</code> source, and <code>&lt;label&gt;=label</code> if a label attribute is
           configured and the mapping does not already name a <code>label</code> source. The mapping
           above and <literal>fields="link=link"</literal> therefore produce the same identity; the
-          latter is what the shipped profiles use. You may still name the identity yourself — wholly
+          latter is the core of what the shipped profiles use (they add
+            <literal>source=connector</literal> to it, see above). You may still name the identity
+          yourself — wholly
           or in part — if you need to, e.g. to write the id into an attribute other than the
           configured one for a particular authority.</para>
         <para>Leaving <option>fields</option> unset — or setting it to the empty string — reproduces
