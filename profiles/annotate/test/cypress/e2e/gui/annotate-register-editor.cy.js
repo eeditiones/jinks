@@ -55,6 +55,24 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
   //
   // Basic auth as the app user the spec logs in as; both calls happen at the end of a test or
   // in after(), so they cannot influence what a test itself writes.
+  // How many entries with a given id prefix a register file holds. Used to prove that saving a
+  // *new* entry adds exactly one record: a form that kept pointing at its placeholder id would
+  // add a fresh one on every save (and before the fix below, overwrite the previous one
+  // instead), so counting is the observable form of "no duplicate, no overwrite".
+  const countEntries = (file, element, prefix) =>
+    cy
+      .request({
+        method: 'POST',
+        url: 'http://localhost:8080/exist/rest/db',
+        auth: { username: 'tei', password: 'simple' },
+        headers: { 'Content-Type': 'application/xml' },
+        body: `<query xmlns="http://exist.sourceforge.net/NS/exist"><text><![CDATA[
+          declare namespace tei = "http://www.tei-c.org/ns/1.0";
+          count(doc("/db/apps/tp-reconc/data/registers/${file}")//tei:${element}[starts-with(@xml:id, "${prefix}")])
+        ]]></text></query>`,
+      })
+      .then(({ body }) => parseInt(String(body).replace(/<[^>]*>/g, '').trim(), 10));
+
   const removeEntry = (type, file, element, id) => {
     cy.request({
       method: 'POST',
@@ -215,12 +233,17 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
     });
 
     cy.intercept('PUT', '**/api/register/**').as('save');
+    let worksBefore;
+    countEntries('works.xml', 'bibl', 'work-').then((count) => {
+      worksBefore = count;
+    });
     // the save trigger is the one whose <fx-call> runs saveAction (it is inside a
     // .saveBtnBottom wrapper in some editors but a bare <fx-trigger> in work-editor.html)
     cy.get('#authority-editor fx-call[action="saveAction"]').first().parent().find('button')
       .first().click({ force: true });
     // Regression: work-editor.html's save action used to PUT to /api/register/person-NEW
     // (copy/paste from the person editor).
+    let createdId;
     cy.wait('@save').then(({ request, response }) => {
       expect(request.url).to.match(/\/api\/register\/work-NEW$/);
       expect(response.statusCode).to.eq(200);
@@ -231,7 +254,22 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
       const id = (String(response.body).match(/xml:id="([^"]+)"/) || [])[1];
       expect(id, 'the saved work entry has an id').to.be.a('string');
       expect(id, 'the placeholder id was replaced').to.match(/^work-\d+$/);
-      removeEntry('work', 'works.xml', 'bibl', id);
+      createdId = id;
     });
+
+    // Exactly one record was added. Saving also closes the editor (submit-done dispatches
+    // `authority-created`, which hands the new id to the annotation form), so a user cannot
+    // click save twice on the same new entry - but counting pins the visible property
+    // regardless: a new entry must never overwrite an earlier one, and must never leave the
+    // placeholder behind as a second record.
+    cy.then(() => {
+      expect(createdId, 'the created entry is known').to.be.a('string');
+      return countEntries('works.xml', 'bibl', 'work-').then((worksAfter) => {
+        expect(worksAfter, 'exactly one entry was added').to.eq(worksBefore + 1);
+        expect(createdId, 'and it is the one that was added').to.match(/^work-\d+$/);
+      });
+    });
+
+    cy.then(() => removeEntry('work', 'works.xml', 'bibl', createdId));
   });
 });
