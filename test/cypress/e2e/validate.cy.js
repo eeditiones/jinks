@@ -102,21 +102,35 @@ describe('Static JSON Schema Validation', () => {
       })
     })
 
-    it('schema should describe the annotate keyMap shipped by profiles/annotate/config.json', () => {
+    it('schema should describe the annotate entity identifier settings shipped by profiles/annotate/config.json', () => {
       // Uses the schema document itself, not the reduced copy registered above: "is it described"
       // and "does it validate" are different questions (see describePath).
       cy.readFile(jinksSchema).then(schema => {
         cy.readFile('profiles/annotate/config.json').then(config => {
-          const keyMap = config.features.annotate.configs.tei.keyMap
-          expect(keyMap, 'annotate ships a keyMap').to.be.an('object')
-          expect(Object.keys(keyMap)).to.not.be.empty
-          const path = ['features', 'annotate', 'configs', 'tei', 'keyMap']
-          expect(describePath(schema, path), path.join('.')).to.be.an('object')
-          for (const type of Object.keys(keyMap)) {
-            const valueSchema = describePath(schema, [...path, type])
-            expect(valueSchema, `${path.join('.')}.${type}`).to.be.an('object')
-            expect([].concat(valueSchema.type), `${path.join('.')}.${type}`).to.include('string')
+          const tei = config.features.annotate.configs.tei
+          // The upstream default: an entity's id goes into @key and nothing else is written. An
+          // app opts into the id+label convention by setting "ref" instead (see the
+          // reconciliation repo's docker/app-config.json), so the default must stay "key".
+          expect(tei.key, 'annotate ships the upstream id attribute').to.equal('key')
+          // `label` is DERIVED from `key` (empty for "key"), so shipping it would freeze the
+          // derivation; an app only sets it for exotic combinations.
+          expect(tei, 'annotate ships no label override').to.not.have.property('label')
+          // `keyMap` (one id attribute per annotation type) is gone: one `key` covers every type.
+          expect(tei, 'annotate ships no per-type key map').to.not.have.property('keyMap')
+
+          for (const setting of ['key', 'label']) {
+            const path = ['features', 'annotate', 'configs', 'tei', setting]
+            const described = describePath(schema, path)
+            expect(described, path.join('.')).to.be.an('object')
+            expect([].concat(described.type), path.join('.')).to.include('string')
           }
+
+          // `fields` is deliberately NOT a config setting: which form field / attribute a match
+          // is written into is declared per connector in the profile's HTML template
+          // (profiles/annotate/templates/pages/annotate-tei.html). Describing it here would put a
+          // knob into config editors which nothing reads.
+          const fieldsPath = ['features', 'annotate', 'configs', 'tei', 'fields']
+          expect(describePath(schema, fieldsPath), fieldsPath.join('.')).to.be.undefined
         })
       })
     })
