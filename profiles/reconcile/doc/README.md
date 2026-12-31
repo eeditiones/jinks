@@ -20,7 +20,12 @@ an entity has, not just its primary display name (see `"labels"` below), and all
 a few real external-identifier extend properties (GND for person/work, GeoNames/Wikidata for place)
 alongside their original ones — which, in turn, can also be used as *match* conditions in a
 reconciliation query, not just fetched via `/extend` (see "Matching on more than just a name"
-below).
+below). Every type additionally exposes a `"link"` property: a URL that resolves to the entry
+inside its own source — the target of the entity's first `<ptr>` if it has one, a GND id resolved
+to `https://d-nb.info/gnd/…`, otherwise the id itself. That is what the annotate profile's
+`fields="ref=id,key=label,link=link"` mapping writes into a document's `@link` attribute, so the
+match carries a usable link without a second round trip (see `annotations.xml`'s "Mapping matched
+fields to output attributes").
 
 This profile only `depends` on `base10`. The **`registers` profile** (the one that adds the
 `/people`, `/places`, ... browse pages) is entirely optional: if it's installed, `GET
