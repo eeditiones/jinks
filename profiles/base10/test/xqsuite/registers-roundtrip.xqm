@@ -24,6 +24,7 @@ xquery version "3.1";
 module namespace t = "http://teipublisher.com/api/registers/roundtrip/test";
 
 import module namespace rapi = "http://teipublisher.com/api/registers" at "../../modules/registers.xql";
+import module namespace config = "http://www.tei-c.org/tei-simple/config" at "../../modules/config.xqm";
 
 declare namespace tei = "http://www.tei-c.org/ns/1.0";
 declare namespace test = "http://exist-db.org/xquery/xqsuite";
@@ -223,4 +224,17 @@ declare %test:assertEquals("work-000001") function t:existing-work-id-is-kept() 
     let $bibl := <bibl xmlns="http://www.tei-c.org/ns/1.0" xml:id="work-000001" type="work"><title/></bibl>
     let $prepared := rapi:prepare-record($bibl, "tei", "work")
     return string($prepared/@xml:id)
+};
+
+(:~ The editor's form instances come straight from these template documents
+ : (rapi:form-template), and rapi:entry serves the same record when the requested id does
+ : not exist yet. An empty @xml:id is not a legal ID and it does survive into the served
+ : document (verified against a live app: <bibl xml:id="">), so every consumer of the
+ : template - fore, the save path, anything that keys on xml:id - has to special-case it.
+ : rapi:prepare-record already treats "empty" and "absent" alike, and the person/place
+ : templates carry no xml:id at all; a template record must therefore be either id-less or
+ : carry the <type>-NEW placeholder, never "".
+ :)
+declare %test:assertEmpty function t:no-template-record-has-an-empty-id() {
+    collection($config:register-forms)/*/*[@xml:id = ""]
 };
