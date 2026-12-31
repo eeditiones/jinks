@@ -70,11 +70,30 @@ describe('Register entry editor: snapshot, identifiers and saving', () => {
   });
 
   after(() => {
+    // DELETE /api/register/{id} is still a stub: it answers 204 and leaves the entry in place
+    // (see TODO.md), so cleaning up with it would be a silent no-op and the fixture would
+    // accumulate in persons.xml on every run. Remove it with an update instead. Basic auth as
+    // the same app user the rest of the spec logs in as - this runs last, so it cannot change
+    // what any other test writes.
     cy.request({
-      method: 'DELETE',
-      url: `/api/register/${entryId}`,
-      failOnStatusCode: false,
-    });
+      method: 'POST',
+      url: 'http://localhost:8080/exist/rest/db',
+      auth: { username: 'tei', password: 'simple' },
+      headers: { 'Content-Type': 'application/xml' },
+      body: `<query xmlns="http://exist.sourceforge.net/NS/exist" wrap="no"><text><![CDATA[
+        declare namespace tei = "http://www.tei-c.org/ns/1.0";
+        let $persons := doc("/db/apps/tp-reconc/data/registers/persons.xml")
+        return
+          if ($persons//tei:person[@xml:id = "${entryId}"]) then
+            (update delete $persons//tei:person[@xml:id = "${entryId}"], "deleted")
+          else "absent"
+      ]]></text></query>`,
+    })
+      .its('status')
+      .should('eq', 200);
+    cy.request({ method: 'GET', url: `/api/register/${entryId}`, failOnStatusCode: false })
+      .its('status')
+      .should('eq', 404);
   });
 
   it('renders all four editors without a model error', () => {

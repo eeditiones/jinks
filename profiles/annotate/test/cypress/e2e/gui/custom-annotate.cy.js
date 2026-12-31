@@ -10,8 +10,11 @@
 const TEXT_TO_ANNOTATE = "Piet Heyn";
 // What to annotate this as
 const ANNOTATE_AS = "person";
-// What attribute to use for annotations
-const ANNOTATE_KEY = "key";
+// Which annotation property this test edits by hand. It has to be a field the user can actually
+// type into: the authority form's identifier *label* field (`key`, written from the matched
+// candidate's label - see config.json's keyMap and annotate-tei.html) is a hidden input, so the
+// visible reference field (`ref`, where the matched id lands) is the one a person can change.
+const ANNOTATE_KEY = "ref";
 
 /**
  * @param {HTMLElement} contents
@@ -145,7 +148,10 @@ describe("Annotations", () => {
 		// Now, Save!
 		cy.get("#document-save").should("be.visible").click();
 
-		cy.get("#commit button").first().click();
+		// The save dialog's *first* button is its cancel/close-panel button - clicking `.first()`
+		// here silently cancels the save and every later assertion then passes on the unsaved
+		// in-memory view. The save button is the only one that is not the close panel.
+		cy.get("#commit button:not(.close-panel)").first().click();
 
 		// Wait for the save to go through
 		cy.get("pb-view-annotate").then(([pbViewAnnotate]) => {
@@ -202,7 +208,9 @@ describe("Annotations", () => {
 		cy.on("uncaught:exception", (_err) => {
 			return false;
 		});
-		// Finally, make a  manual edit and assert it stays
+		// Finally, make a manual edit and assert it stays. The reference field is a real, visible
+		// input, so this is the ordinary user gesture: type, blur, and the annotation's property
+		// follows (the form's "change" handler writes the current field values onto the span).
 		cy.get(`input[name="${ANNOTATE_KEY}"]`)
 			.clear()
 			.type("A manual edit!")
