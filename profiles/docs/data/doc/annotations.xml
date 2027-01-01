@@ -765,9 +765,19 @@
                   mapping on the wrapper is enough for all of them: inside a
                     <option>Custom</option> wrapper it resolves per match (here
                     <literal>tp-reconc</literal> or <literal>gnd</literal>), and for a hit from the
-                  wrapper's own register it is that register's name (<literal>person</literal>) —
-                  not the wrapper's. The value is written where the mapping says, so it is one
-                  attribute on the annotation element.</para>
+                  wrapper's own register it is <literal>register_&lt;name&gt;</literal>
+                    (<literal>register_person</literal> for the “person” register, mirroring the
+                    <literal>/api/register/person</literal> route those entries come from) — not the
+                  wrapper's. The value is written where the mapping says, so it is one attribute on
+                  the annotation element.</para>
+                <para>The <literal>register_</literal> prefix is deliberate: a local hit is
+                  this app's <emphasis>own</emphasis> data, and without it a register named
+                  “person” would be indistinguishable from an external authority that happens to
+                  be called “person” — even though only one of them is local. A
+                    <option>source</option> attribute on the wrapper overrides the derived token
+                  entirely (e.g. <literal>source="local"</literal>), and a
+                    <option>Custom</option> without a <option>name</option> has no register to
+                  name, so it falls back to its type.</para>
               </listitem>
             </varlistentry>
             <varlistentry>
@@ -799,18 +809,37 @@
           working unchanged.</para>
         <para>A connector nested inside a <option>Custom</option> connector may declare its own
             <option>fields</option> as well, and that is the recommended way to federate services
-          with different property sets: matches returned by the nested connector use its own
-          mapping, while the enclosing wrapper's mapping fills in every target the nested one does
-          not name. Where both declare the same target, the nested (more specific) one wins.</para>
-        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person" fields="link=link,gnd=extend:gnd"&gt;
-    &lt;pb-authority connector="ReconciliationService" endpoint="..." type="person"
-        fields="thesaurus=extend:thesaurus"/&gt;
-    &lt;pb-authority connector="GND" prefix="gnd"/&gt;
+          with different property sets. Two rules apply, and the shipped “person” authority uses
+          both:</para>
+        <itemizedlist>
+          <listitem>
+            <para>the wrapper's mapping still fills in every target the nested one does not name —
+              a target shared by all the authorities it federates is therefore written once, on
+              the wrapper;</para>
+          </listitem>
+          <listitem>
+            <para>where both declare the same target, the nested (more specific) declaration wins
+              for that connector's own matches.</para>
+          </listitem>
+        </itemizedlist>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person"
+    fields="link=link,gnd=extend:gnd,source=connector"&gt;
+    &lt;pb-authority connector="ReconciliationService" source="tp-reconc"
+        endpoint="..." type="person" fields="role=extend:occupation"/&gt;
+    &lt;pb-authority connector="GND" prefix="gnd" fields="role=extend:profession"/&gt;
 &lt;/pb-authority&gt;</programlisting>
-        <para>Here a match from the reconciliation service also gains a
-            <option>thesaurus</option> attribute, while a match from GND — or from the local
-          register the wrapper searches itself — does not; every match still gets the authority
-            <option>link</option> and, for a person, the GND id.</para>
+        <para>Every match therefore gets the authority <option>link</option>, the GND id (where
+          there is one) and the authority it came from, whichever nested connector — or the local
+          register the wrapper searches itself — answered. In addition, a reconciled match records
+          the person's occupation from this project's own <tag>occupation</tag> element, and a
+          match from the GND connector records it from lobid's
+            <code>professionOrOccupation</code>. The same real-world fact is thus fetched under two
+          different property ids, which is exactly what a wrapper-level rule could not express: an
+            <literal>extend:</literal> source is resolved by property <emphasis>id</emphasis>, so
+          naming just one of them on the wrapper would produce a value for one authority's matches
+          and silently nothing for the other's. A nested declaration of a target the wrapper also
+          names replaces the wrapper's value for that connector's matches, which is the way to
+          override a generic rule with a specific one.</para>
         <caution>
           <para>Moving the id to a target other than the reference/key attribute — as the
                 <literal>ref=id</literal> example above does — is configured once for the whole app:
@@ -1117,16 +1146,19 @@
         <tip>
           <para>Nesting <emphasis>more than one</emphasis> connector inside <emphasis>Custom</emphasis>
             — e.g. both GND and a Reconciliation Service, so either can supply a match — is fully
-            supported, but an <literal>extend:propertyId</literal> field source (see <link
+            supported. A wrapper-level <literal>extend:propertyId</literal> field source (see <link
                 linkend="connector-fields">Mapping matched fields to output attributes</link>) is
-            only requested by its <emphasis>property id</emphasis>, not by which connector should
+            requested by its <emphasis>property id</emphasis>, not by which connector should
             answer it: whichever nested connector is tried first and can supply that same property
-            id for the selected match wins, regardless of where the match itself came from. If two
-            nested connectors expose the same real-world value under different property names —
-            as GND and a reconciliation service typically do for an external identifier URL — pick
-            one property id and make sure every nested connector's own record actually exposes a
-            value under that name, rather than assuming the field source only ever talks to one of
-            them.</para>
+            id for the selected match wins, regardless of where the match itself came from. That is
+            what you want for a fact both authorities expose under the same property id — the GND
+            identifier, for example, which the shipped configuration maps once on the wrapper as
+            <literal>gnd=extend:gnd</literal>. When they expose the same fact under
+            <emphasis>different</emphasis> property names, do not rename one of them to match:
+            declare <option>fields</option> on each nested connector with its own property id (see
+            the “person” example in <link linkend="connector-fields">Mapping matched fields to
+            output attributes</link>) and leave the wrapper's mapping for what all of them have in
+            common.</para>
         </tip>
       </section>
     </section>
@@ -1529,8 +1561,11 @@
         <para>What ends up in the document is the identity, not the prose: the matched id in
             <code>@ref</code>, a hyphenated form of the label in <code>@key</code>, the entry's
           own URL in <code>@link</code> (see <link linkend="connector-fields">Mapping matched
-          fields to output attributes</link>) and, for a person, the GND identifier in
-            <code>@gnd</code>. Older documents storing just the id in
+          fields to output attributes</link>), for a person the GND identifier in
+            <code>@gnd</code>, and the authority it came from in <code>@source</code> —
+            <code>register_person</code> when the match came from this app's own “person”
+          register, or the external authority's name when it came from one of the connectors.
+          Older documents storing just the id in
             <code>@key</code> — the original convention, still emitted when a register entry has
           no separate id — keep working: when resolving an entry, the stylesheet takes the first of
             <code>@ref</code> and <code>@key</code> that actually resolves to a register entry, so
