@@ -1,0 +1,170 @@
+<template>
+    ---json
+    {
+        "templating": {
+            "extends": "templates/layouts/content.html"
+        },
+        "styles": [
+            "resources/css/reconcile-docs.css"
+        ],
+        "features": {
+            "toolbar": {
+                "enabled": false
+            },
+            "toc": {
+                "enabled": false
+            },
+            "playground": {
+                "enabled": false
+            }
+        },
+        "theme": {
+            "layout": {
+                "before": {
+                    "hidden": true
+                },
+                "after": {
+                    "hidden": true
+                }
+            }
+        }
+    }
+    ---
+    [% template content %]
+    <div class="content">
+        <h1>Reconciliation Service API</h1>
+        <p class="lead">This application runs the <code>reconcile</code> TEI Publisher profile: a
+            server implementing the W3C Community Group Reconciliation Service API, the protocol
+            used by OpenRefine and by the Reconciliation Service connector of the annotation editor.
+            It matches persons, places, organizations and works from the application's own authority
+            registers against external data.</p>
+
+        <h2 id="endpoint">The service</h2>
+        <p>The service lives under <code>/api/reconcile</code> and speaks both protocol versions in
+            use: the mature <strong>0.2</strong> release and the <strong>1.0-draft</strong>
+            specification. Request the manifest to see everything the service offers:</p>
+        <pre><code>GET /api/reconcile</code></pre>
+        <figure>
+            <img src="resources/images/reconcile-manifest.png" alt="The service manifest, rendered as JSON in a browser"/>
+            <figcaption>The service manifest, requested directly in a browser. Versions, suggest
+                and view entries are advertised; the default is 1.0-draft.</figcaption>
+        </figure>
+        <p>Add <code>?version=0.2</code> to get a manifest in the 0.2 shape instead. Which one you
+            ask for matters for OpenRefine only (see below); both versions are served from the same
+            endpoint and share the same underlying data.</p>
+
+        <h2 id="endpoints">Endpoints</h2>
+        <table>
+            <thead>
+                <tr><th>Endpoint</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>GET /api/reconcile</code></td>
+                    <td>Service manifest. Default: 1.0-draft; <code>?version=0.2</code> for 0.2.</td>
+                </tr>
+                <tr>
+                    <td><code>POST /api/reconcile</code></td>
+                    <td>Batch reconciliation queries. JSON bodies (1.0-draft) and the classic
+                        <code>queries=&lt;json&gt;</code> form encoding (0.2) are detected
+                        automatically, so no configuration is needed per protocol.</td>
+                </tr>
+                <tr>
+                    <td><code>GET /api/reconcile/suggest/entity</code>,
+                        <code>/suggest/property</code>, <code>/suggest/type</code></td>
+                    <td>Auto-suggest services for OpenRefine's search-as-you-type UI.</td>
+                </tr>
+                <tr>
+                    <td><code>GET /api/reconcile/preview</code></td>
+                    <td>HTML preview fragment for a single entity, shown in OpenRefine's popover.</td>
+                </tr>
+                <tr>
+                    <td><code>GET /api/reconcile/entity/{id}</code></td>
+                    <td>Redirects to the entity's registers browse page if the application has one,
+                        otherwise renders the same HTML preview.</td>
+                </tr>
+                <tr>
+                    <td><code>POST /api/reconcile/extend</code>,
+                        <code>GET /extend/propose</code></td>
+                    <td>Data extension: fetch additional property values for a set of entities, and
+                        propose the catalog of extendable properties for a type.</td>
+                </tr>
+            </tbody>
+        </table>
+        <p>The routes are documented in machine-readable form, together with the schemas of every
+            request and response body, on the <a href="api.html">API documentation</a> page.</p>
+
+        <h2 id="versions">Version negotiation</h2>
+        <p>A client selects a version in one of three ways; the first that applies wins:</p>
+        <ol>
+            <li>an explicit reconciliation media type in <code>Accept</code>
+                (<code>application/reconciliation.v1+json</code>), then</li>
+            <li>a <code>?version=</code> query parameter, and finally</li>
+            <li>the default, 1.0-draft.</li>
+        </ol>
+        <p>A plain <code>application/json</code> client keeps receiving plain JSON — the negotiated
+            version shapes the <em>body</em>, not the content type. If the client asks only for
+            versions this server does not implement, the answer is <code>406</code> with the list of
+            supported versions in the body. A batch that uses a <code>matchType</code> the server
+            cannot honour is rejected with <code>422</code> and the same kind of list, naming both
+            the unsupported and the supported match types.</p>
+
+        <h2 id="openrefine">Using the service from OpenRefine</h2>
+        <p>Add a reconciliation service in OpenRefine and point it at</p>
+        <pre><code>http://localhost:8080/exist/apps/APP-NAME/api/reconcile?version=0.2</code></pre>
+        <p>Add the <code>0.2</code> manifest explicitly if you intend to use <em>Add columns from
+            reconciled values</em>: OpenRefine's own UI only looks for the 0.2 field names to locate
+            the property-proposal and suggest services, so the default 1.0-draft manifest leaves its
+            property list empty. That is a limitation of OpenRefine's client, not of this service —
+            the 1.0-draft manifest is kept free of 0.2-only fields so that it stays valid against the
+            1.0-draft conformance testbench.</p>
+
+        <h2 id="connector">Using the service from the annotation editor</h2>
+        <p>The Reconciliation Service connector in the annotation editor is independent of this
+            profile: it can query any conforming reconciliation service, and this service can be
+            queried by any conforming client. Configure the endpoint URL in the authority lookup
+            settings and the connector will ask this server for candidates while you tag an entity,
+            combining local register matches with remote authority files such as GND.</p>
+        <figure>
+            <img src="resources/images/reconcile-annotate-search.png" alt="Reconciling a person entity in the annotation editor"/>
+            <figcaption>Tagging a person in the annotation editor: the connector's federated search
+                combines a local register match with GND candidates in a single list.</figcaption>
+        </figure>
+        <figure>
+            <img src="resources/images/reconcile-annotate-detail.png" alt="Entity preview in the annotation editor"/>
+            <figcaption>Clicking an already-tagged entity shows the entity's preview, fetched from
+                the connector's service, instead of a bare identifier.</figcaption>
+        </figure>
+
+        <h2 id="configuration">What gets reconciled</h2>
+        <p>By default the service reconciles against the person, place, organization and work
+            registers this application already has, using one type per register. Two things are
+            worth configuring:</p>
+        <ul>
+            <li><strong>Properties.</strong> The extra values offered by <code>/extend</code> and
+                shown in the preview are configured per type. A property whose value looks like an
+                image (a <code>data:image/…</code> value or a URL ending in an image extension) is
+                rendered as a thumbnail unless you force the decision with
+                <code>image</code>.</li>
+            <li><strong>Previews.</strong> The default preview lists every configured property that
+                has a value and rewrites relative links and image URLs to be absolute. Set a
+                different existing ODD mode, or supply a <code>preview</code> function for full
+                control over how an entity is rendered.</li>
+        </ul>
+        <p>No configuration is required to get started: the defaults cover the typical registers
+            setup, and the <code>registers</code> profile is optional.</p>
+
+        <h2 id="further">Further reading</h2>
+        <ul>
+            <li><a href="api.html">API documentation</a> — the OpenAPI description of every route,
+                as served by this application.</li>
+            <li><a href="https://github.com/mpilhlt/tei-publisher-reconcile#readme">The repository
+                README</a> — how to run this demo, how the profile is put together, and the
+                conformance test setup.</li>
+            <li><a href="https://reconciliation-api.github.io/specs/">The specification</a> and the
+                <a href="https://reconciliation-api.github.io/testbench/">conformance testbench</a>,
+                against which this service is tested for both versions.</li>
+        </ul>
+    </div>
+    [% endtemplate %]
+</template>

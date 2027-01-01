@@ -1,0 +1,54 @@
+/* Layout for the static "Reconciliation Service API" documentation page
+   (templates/reconcile.html). Only loaded by that page. */
+main {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 1rem 1rem 4rem;
+}
+
+main p.lead {
+    font-size: 1.05rem;
+    color: var(--pico-muted-color, #666);
+}
+
+main figure {
+    margin: 1.5rem 0;
+}
+
+main figure img {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--pico-muted-border-color, #ddd);
+}
+
+main figure figcaption {
+    font-size: 0.9rem;
+    color: var(--pico-muted-color, #666);
+    margin-top: 0.4rem;
+}
+
+main table {
+    font-size: 0.95rem;
+}
+
+main table td:first-child {
+    white-space: nowrap;
+}
+
+main code {
+    padding: 0.1rem 0.3rem;
+    border-radius: 3px;
+    background-color: var(--pico-code-background-color, #f3f3f3);
+}
+
+main pre {
+    padding: 0.6rem 0.8rem;
+    border-radius: 4px;
+    background-color: var(--pico-code-background-color, #f3f3f3);
+    overflow-x: auto;
+}
+
+main pre code {
+    padding: 0;
+    background: none;
+}

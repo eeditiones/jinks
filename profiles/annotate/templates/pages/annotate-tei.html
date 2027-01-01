@@ -124,10 +124,35 @@
     [% endtemplate %]
 
     [% template annotation-form %]
+    <!-- Which attributes an entity annotation writes is ONE setting, not a per-type
+         decision: config.json's features.annotate.configs.<doctype>.key names the attribute
+         that holds the entity's *id* - "key" in the upstream default (the id goes into @key
+         and nothing else, exactly as TEI Publisher has always done it), "ref" for the
+         id+label convention this demo app uses. `label` is DERIVED from it and is empty in
+         legacy mode: nothing else is written then, so a legacy annotation is byte-for-byte
+         what upstream writes. Both are passed to pb-authority-lookup below, which gives them
+         to its connectors, so no connector's `fields` mapping has to repeat the pair.
+         The "form-ref" class (not the field's "name") is what drives the live lookup:
+         annotations.js attaches its "input" -> pb-authority-lookup.lookup() listener to
+         whichever element carries the class (see refInput/"Reference changed" further down
+         in annotations.js). The visible input must therefore be named after the *id*
+         attribute - getting this backwards (as this template once did, hardcoding "ref"
+         while the configured key was "key") meant selecting a candidate wrote the correct id
+         into a hidden field while the live "Entity not found" preview lookup ran against the
+         visible one, which had received the candidate's human-readable label instead. -->
     <div class="annotation-form person organization place term work">
         [% let $doctype = config:document-type(root($doc?content)/*) %]
-        <input class="form-ref" name="[[ $context?features?annotate?configs($doctype)?key ]]" data-i18n="[placeholder]annotations.reference"
+        [% let $config = $context?features?annotate?configs($doctype) %]
+        [% let $key = $config?key %]
+        <!-- Only the id field itself is declared here. Every other target a connector's
+             `fields` mapping writes (label, link, an authority's own properties, ...) is
+             created on demand as a hidden input when a match is selected - see
+             annotations.js' applyFieldValues - so adding a mapping to a connector below needs
+             no edit here. -->
+        <input class="form-ref" name="[[ $key ]]" data-i18n="[placeholder]annotations.reference"
             placeholder="Reference"></input>
+        [% endlet %]
+        [% endlet %]
         [% endlet %]
         <div class="authority-info"><pb-i18n key="dialogs.loading">Loading ...</pb-i18n></div>
         <pb-restricted group="tei">
@@ -195,21 +220,141 @@
     [% endtemplate %]
 
     [% template authority-config %]
-    <pb-authority-lookup subscribe="transcription" emit="transcription">
-        <pb-authority connector="Custom" name="organization" edit="">
+    <!-- `fields` is configured HERE, per connector, in this template - nothing about it is read
+         from config.json. Each value is a comma-separated list of target=source pairs: the target
+         is the form field / XML attribute to write, the source is a property of the matched
+         candidate (`id`, `label`, `link`, `type`, `score`) or, prefixed with `extend:`, a
+         property fetched from the service's data-extension endpoint (see
+         tei-publisher-components' Registry.buildProperties/parseFieldsConfig).
+
+         The entity's *identity* is deliberately NOT repeated here. pb-authority-lookup receives
+         `key` and `label` below - config.json's features.annotate.configs.<doctype> pair, the same
+         two the editor and the generated server module use - and each connector appends the
+         matching pair itself when its mapping does not already name an `id` (or `label`) source
+         (Registry.effectiveFields). So the mappings below list extras only, and they cannot drift
+         apart from what the rest of the app writes; a mapping which states the identity itself,
+         e.g. fields="ref=id,key=label,link=link", is still used exactly as written.
+
+         Every target needs a form field to land in, and only the id field is declared in the
+         annotation-form template above: any other target (the label, `link`, `gnd`, a service's
+         own properties) gets a hidden input created on demand when a match is selected (see
+         annotations.js' applyFieldValues). Adding a mapping here is therefore all it takes.
+
+         `fields` on a *nested* connector applies to the matches that connector produced; the
+         wrapper's own list still fills in everything the nested one does not name, and where both
+         name the same target the nested (more specific) one wins (see Custom.buildProperties). That
+         is what lets one wrapper federate services with different property sets - e.g. a
+         reconciliation service offering `thesaurus=extend:thesaurus` next to a GND connector which
+         has no such property. The "person" wrapper below uses this for both of its nested
+         connectors: each one names `role` from the property id *its own* authority knows
+         (`occupation` from this app's TEI data, `profession` from lobid's GND record), while the
+         wrapper keeps supplying `link`, `gnd` and `source` to every match, whichever of them
+         answered. A target the wrapper names as well would be taken from the nested declaration.
+
+         The extras below are a choice, not a necessity: `fields=""` gives an entity nothing but
+         its id (and, with a label configured, the label), i.e. exactly what a stock TEI Publisher
+         app writes. To import properties from your own reconciliation services, add pairs here.
+
+         `link=link` is read straight off the candidate item every connector already returns (local
+         register: the entry's own <ptr> target; GND: the lobid/d-nb URI; GeoNames:
+         geonames.org/...; ReconciliationService: the manifest's view URL) - no extra round trip,
+         and it works for connectors which have no /extend at all. It deliberately replaces the
+         earlier `link=extend:link`.
+
+         `source=connector` is the one source which does not read the match at all: it resolves to
+         the connector itself, i.e. to the authority which produced this match, so the annotation
+         records where the entity came from (`@source` on the persName/placeName/...). It is a
+         short machine-friendly token, not the display-oriented `provider` property ("GND",
+         "Reconciliation (gnd)"): the connector's own `source` attribute if it has one, else its
+         `prefix` (GND below -> "gnd"), else its type in lower case ("ReconciliationService" ->
+         "reconciliation"). Inside a Custom wrapper the token names the connector which actually
+         answered - the nested service, or `register_<name>` for a hit from the app's own register
+         (`register_person` for the "person" register, mirroring the /api/register/person route it
+         came from, so a local hit is never confused with an external authority of the same name).
+         The nested ReconciliationService below states `source="reconc"` so its matches are not
+         recorded as the generic "reconciliation". See Registry.resolveConnectorId.
+
+         NOTE on @key vs @ref: the id goes into whichever attribute config.json's `key` names and
+         the label into the derived one (see pb-view-annotate's getKey()). The generic
+         teipublisher.odd used to resolve an entity reference with `head((@key, @ref))` - @key
+         first - which made a span carrying both render as the @key slug instead of resolving the
+         entity. That is fixed in the ODD itself now: it takes the first of @key/@ref which actually
+         resolves to a register entry, so @key=<label> + @ref=<id> resolves to the entry while
+         documents that only ever stored the id in @key keep working too. -->
+    [% let $doctype = config:document-type(root($doc?content)/*) %]
+    [% let $config = $context?features?annotate?configs($doctype) %]
+    [% let $key = $config?key %]
+    [% let $label = if (exists($config?label)) then $config?label else if ($key = 'key') then '' else 'key' %]
+    <pb-authority-lookup subscribe="transcription" emit="transcription"
+        key="[[ $key ]]" label="[[ $label ]]">
+
+        <pb-authority connector="Custom" name="organization" edit="" fields="link=link">
             <pb-authority connector="GND" prefix="gnd"></pb-authority>
         </pb-authority>
         <!--pb-authority connector="GeoNames" name="place" user="existdb" prefix="geo"></pb-authority-->
-        <pb-authority connector="Custom" name="place" edit="">
+        <pb-authority connector="Custom" name="place" edit="" fields="link=link">
             <pb-authority connector="GeoNames" user="existdb" prefix="geo"></pb-authority>
         </pb-authority>
-        <pb-authority connector="Custom" name="work" edit="">
+        <pb-authority connector="Custom" name="work" edit="" fields="link=link">
             <pb-authority connector="GND" prefix="gnd" />
         </pb-authority>
-        <pb-authority connector="GND" name="term" prefix="gnd"></pb-authority>
-        <pb-authority connector="Custom" name="person" edit="">
-            <pb-authority connector="GND" prefix="gnd"></pb-authority>
+        <pb-authority connector="GND" name="term" prefix="gnd"
+            fields="link=link,source=connector"></pb-authority>
+        <!-- Person's Custom wraps two nested connectors, unlike the single-connector types
+             above: a match can come from either one (or the local register), and
+             Custom.fetchExtend() tries each nested connector in turn with the same requested
+             property ids until one answers (see custom.js). "gnd=extend:gnd" resolves
+             consistently regardless of which one that turns out to be only because GND.js's own
+             record aliases its GND URI under both "link" and "gnd" (matching this app's
+             reconcile-config.xql "gnd" property name) — see gnd.js. Nested-connector query
+             results are concatenated in document order (Custom.query() in custom.js), so
+             ReconciliationService is listed first here to put this profile's own reconciliation
+             matches ahead of GND's in the candidate list. -->
+        <pb-authority connector="Custom" name="person" edit=""
+            fields="link=link,gnd=extend:gnd,source=connector">
+            <!-- Generic OpenRefine Reconciliation API (0.2 + 1.0-draft) connector, decoupled
+                 from any particular server via "endpoint" — adjust to point at whichever
+                 reconciliation service you want (defaults here to this repo's own local
+                 "reconcile" demo app). See reconcile/doc/README.md.
+
+                 No "prefix" here (unlike GND's "gnd" below): this profile's own reconcile
+                 server matches directly against the *same* local KBGA actors register
+                 (reconcile-config.xql's "person" entities are literally
+                 collection($config:register-root)/id(...)//tei:person[@xml:id], the identical
+                 element the local register search already uses) - a candidate's id already
+                 *is* the local register's own xml:id (e.g. "kbga-actors-27"), not a foreign
+                 id needing disambiguation. Prefixing it (e.g. "reconc-kbga-actors-27") broke
+                 exactly this: selecting a reconciled match created a new, separate,
+                 near-empty local-register entry under the prefixed id instead of resolving to
+                 the already-rich existing entry - confirmed live (a hover/click on the
+                 resulting persName showed only its raw @key, "entity not found", while the
+                 pre-existing persName for the same real person, tagged directly with the
+                 unprefixed id, showed the full name/bio). A prefix is still appropriate for
+                 GND (a genuinely different id space, hence "gnd" below) or any other
+                 reconciliation service that mints its own, unrelated ids - just not for one
+                 that reconciles against this exact register. -->
+            <!-- Provenance comes from `source`, not from `prefix`: it only names this connector in
+                 a `fields="…,source=connector"` mapping (see above), and has no effect on ids. -->
+            <!-- A nested connector may declare its own `fields` when its authority knows
+                 properties the others do not; the matches it returns use that mapping, with this
+                 wrapper's list filling in whatever it does not name. Both nested connectors below
+                 do that for `role`, each from the property id its own authority actually has:
+                 this app's reconciliation service exposes the TEI register's own <occupation> as
+                 "occupation", while lobid's GND record carries "professionOrOccupation" (GND.js
+                 normalizes it to "profession"). One wrapper-level rule could not express that -
+                 the property ids differ per authority, and a mapping naming the wrong one silently
+                 yields nothing. Nothing is written when the property is empty (many demo persons
+                 have neither). -->
+            <pb-authority connector="ReconciliationService" source="reconc"
+                fields="role=extend:occupation"
+                endpoint="/exist/apps/tp-reconc/api/reconcile" type="person"></pb-authority>
+            <pb-authority connector="GND" prefix="gnd"
+                fields="role=extend:profession"></pb-authority>
         </pb-authority>
     </pb-authority-lookup>
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
+    [% endlet %]
     [% endtemplate %]
 </template>

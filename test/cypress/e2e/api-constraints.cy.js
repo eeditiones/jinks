@@ -13,7 +13,15 @@ const PUBLIC_WRITE_OPERATIONS = [
   'POST /api/convert',         // converts an uploaded docx without storing it
   'POST /api/nlp/strings',     // converts string matches to annotations
   'POST /api/annotations/occurrences',
-  'POST /api/annotations/merge/{path}' // preview only, saving requires PUT
+  'POST /api/annotations/merge/{path}', // preview only, saving requires PUT
+  // The reconciliation service's queries are POSTs because a query is a structured
+  // object of arbitrary size (and the spec lets a client batch many of them), not because
+  // they write: reconcile, match and extend only read registers and documents. The spec
+  // requires the service to be usable unauthenticated (OpenRefine and the testbench send
+  // no credentials), so these routes must never carry x-constraints.
+  'POST /api/reconcile',
+  'POST /api/reconcile/match',
+  'POST /api/reconcile/extend'
 ]
 
 const WRITE_METHODS = ['post', 'put', 'patch', 'delete']

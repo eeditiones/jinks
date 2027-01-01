@@ -10,8 +10,11 @@
 const TEXT_TO_ANNOTATE = "Piet Heyn";
 // What to annotate this as
 const ANNOTATE_AS = "person";
-// What attribute to use for annotations
-const ANNOTATE_KEY = "key";
+// Which annotation property this test edits by hand. It has to be a field the user can actually
+// type into: the authority form's identifier *label* field (`key`, written from the matched
+// candidate's label - see the `fields` mapping in annotate-tei.html) is a hidden input, so the
+// visible reference field (`ref`, where the matched id lands) is the one a person can change.
+const ANNOTATE_KEY = "ref";
 
 /**
  * @param {HTMLElement} contents
@@ -32,10 +35,19 @@ describe("Annotations", () => {
 	beforeEach(() => {
 		cy.login();
 
+		// Direct REST PUT, not cy.uploadXml(path, xmlContent): that command's actual signature
+		// is (url, filename, xml, opts) - multipart, POSTs to an upload endpoint - so the old
+		// 2-arg call silently posted to the literal path "annotate/annotation.xml" (405) rather
+		// than writing the fixture anywhere.
 		cy.fixture("annotations.xml", "utf8").then((xml) => {
-			cy.uploadXml("annotate/annotation.xml", xml).then(({ status, body }) => {
-				cy.wrap(status).should("eq", 200);
-				cy.wrap(body).its("path").should("include", "annotation.xml");
+			cy.request({
+				method: "PUT",
+				url: "http://localhost:8080/exist/rest/db/apps/tp-reconc/data/annotate/annotation.xml",
+				auth: { username: "tei", password: "simple" },
+				headers: { "Content-Type": "application/xml" },
+				body: xml,
+			}).then(({ status }) => {
+				cy.wrap(status).should("be.oneOf", [200, 201]);
 			});
 		});
 
@@ -136,7 +148,10 @@ describe("Annotations", () => {
 		// Now, Save!
 		cy.get("#document-save").should("be.visible").click();
 
-		cy.get("#commit button").first().click();
+		// The save dialog's *first* button is its cancel/close-panel button - clicking `.first()`
+		// here silently cancels the save and every later assertion then passes on the unsaved
+		// in-memory view. The save button is the only one that is not the close panel.
+		cy.get("#commit button:not(.close-panel)").first().click();
 
 		// Wait for the save to go through
 		cy.get("pb-view-annotate").then(([pbViewAnnotate]) => {
@@ -193,7 +208,9 @@ describe("Annotations", () => {
 		cy.on("uncaught:exception", (_err) => {
 			return false;
 		});
-		// Finally, make a  manual edit and assert it stays
+		// Finally, make a manual edit and assert it stays. The reference field is a real, visible
+		// input, so this is the ordinary user gesture: type, blur, and the annotation's property
+		// follows (the form's "change" handler writes the current field values onto the span).
 		cy.get(`input[name="${ANNOTATE_KEY}"]`)
 			.clear()
 			.type("A manual edit!")

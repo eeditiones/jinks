@@ -89,6 +89,19 @@
 
         <!-- Note -->
 
+                <!-- Identity and provenance of this entry. Read-only on purpose: @xml:id is what
+             documents reference (and what the editor loads by), and @source/@synced record which
+             authority this entry was copied from and when - see base10/modules/registers.xql's
+             rapi:create-record. Nothing here is fetched again; the register entry *is* the
+             snapshot, so it keeps working when the source authority is unreachable or has
+             changed its data since. -->
+        <fx-group id="identity" ref="instance('default')" class="col-2">
+            <h2>Identity and provenance</h2>
+            <div class="identity-row">Register ID: <fx-output ref="@xml:id"/></div>
+            <div class="identity-row">Copied from: <fx-output ref="@source"/></div>
+            <div class="identity-row">Last synced: <fx-output ref="@synced"/></div>
+        </fx-group>
+
         <fx-group id="note" ref="instance()" class="col-2">
             <h2>Note</h2>
             <fx-control ref="note[@type='bio']" as="node" update-event="blur">
@@ -105,6 +118,57 @@
         </fx-group>
 
         <!-- // end section general -->
+
+        <!-- External identifiers, kept as plain TEI so they stay human-editable and are
+             available again through the reconciliation profile's own extend properties
+             (<idno type="GND">, <ptr type="geonames" target="..."/> - see
+             reconcile-config.xql's "gnd"/"link"). Entries copied from an authority get these
+             filled in automatically; a hand-created entry can add or remove them here. -->
+        <fx-group ref="instance('default')">
+            <header>
+                Identifiers ({count(idno) + count(ptr)})
+                <fx-trigger class="add-button">
+                    <button data-i18n="[title]annotations.add.authority"><iron-icon icon="icons:add"/></button>
+                    <fx-insert context="instance('default')" ref="idno" origin="instance('i-template')//idno"/>
+                </fx-trigger>
+                <fx-trigger class="add-button">
+                    <button data-i18n="[title]annotations.add.authority"><iron-icon icon="icons:link"/></button>
+                    <fx-insert context="instance('default')" ref="ptr" origin="instance('i-template')//ptr"/>
+                </fx-trigger>
+            </header>
+            <fx-repeat id="r-idno" ref="idno" class="two-col">
+                <template>
+                    <fx-control ref="@type">
+                        <label>Scheme</label>
+                        <fx-hint>GND</fx-hint>
+                    </fx-control>
+                    <fx-control ref=".">
+                        <label>Value</label>
+                        <fx-hint>https://d-nb.info/gnd/118540238</fx-hint>
+                    </fx-control>
+                    <fx-trigger>
+                        <button data-i18n="[title]annotations.authority" title="delete"><iron-icon icon="close"/></button>
+                        <fx-delete ref="."/>
+                    </fx-trigger>
+                </template>
+            </fx-repeat>
+            <fx-repeat id="r-ptr" ref="ptr" class="two-col">
+                <template>
+                    <fx-control ref="@type">
+                        <label>Scheme</label>
+                        <fx-hint>geonames</fx-hint>
+                    </fx-control>
+                    <fx-control ref="@target">
+                        <label>URL</label>
+                        <fx-hint>https://www.geonames.org/3117735</fx-hint>
+                    </fx-control>
+                    <fx-trigger>
+                        <button data-i18n="[title]annotations.authority" title="delete"><iron-icon icon="close"/></button>
+                        <fx-delete ref="."/>
+                    </fx-trigger>
+                </template>
+            </fx-repeat>
+        </fx-group>
 
     </main>
     <fx-trigger>
@@ -124,7 +188,7 @@
             <fx-send submission="save" url="[[ $context-path]]/api/register/{getRef()}"/>
         </fx-action>
         <fx-action if="string-length(getRef()) = 0">
-            <fx-send submission="save" url="[[ $context-path]]/api/register/person-NEW"/>
+            <fx-send submission="save" url="[[ $context-path]]/api/register/work-NEW"/>
         </fx-action>
     </fx-action>
 </fx-fore>

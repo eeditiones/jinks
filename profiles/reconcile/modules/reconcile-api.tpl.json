@@ -1,0 +1,590 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "version": "1.0.0",
+        "title": "[[ head(($pkg?title, $label)) ]] – Reconciliation Service API",
+        "description": "OpenRefine-compatible reconciliation service, serving both spec 0.2 and 1.0-draft from the same endpoint.\n\n**Version negotiation (1.0-draft spec § “Version Negotiation”).** Because the manifest declares support for more than one version (`versions: [\"0.2\", \"1.0-draft\"]`), every JSON route inspects the `Accept` header and serves the highest-priority compatible version:\n\n* `application/reconciliation.v1+json` → 1.0-draft\n* `application/reconciliation.v0.2+json` → 0.2\n\nMatching is exact (`v1` and `v1.1` are different variants), `q` factors break ties, and unsupported reconciliation variants alone produce **406 Not Acceptable** with a body listing the supported media types. Without a reconciliation media type, the explicit `?version=0.2|1.0-draft` query parameter wins, followed by the documented default (1.0-draft). Every JSON response carries `Vary: Accept`, the negotiated `Content-Type`, and the informational `Link` (`rel=\"profile\"`) and `Reconciliation-Version` headers. Plain `application/json` requests keep receiving `application/json`. A request may also use the negotiated representation type as its own `Content-Type` (e.g. `application/reconciliation.v1+json`): structured syntax suffix types (RFC 6839) are parsed exactly like `application/json`, so a client that mirrors the response type in its request is not rejected."
+    },
+    "servers": [
+        {
+            "description": "Endpoint for testing on localhost",
+            "url": "/exist/apps/[[$pkg?abbrev]]"
+        }
+    ],
+    "components": {
+        "securitySchemes": {
+            "basicAuth": {
+                "type": "http",
+                "scheme": "basic"
+            },
+            "cookieAuth": {
+                "type": "apiKey",
+                "name": "teipublisher.com.login",
+                "in": "cookie"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "reconcile",
+            "description": "Reconciliation Service API endpoints"
+        }
+    ],
+    "paths": {
+        "/api/reconcile": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Service manifest",
+                "description": "Returns the service manifest describing the features supported by this reconciliation endpoint.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:manifest",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "Selects the manifest shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one (e.g. 'Accept: application/reconciliation.v0.2+json'). A single manifest document cannot validate against both versions' JSON Schemas at once, so this defaults to the 1.0-draft shape; pass '0.2' for the 0.2 shape. Both shapes advertise both versions in 'versions'.",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["0.2", "1.0-draft"]
+                        }
+                    },
+                    {
+                        "name": "extend",
+                        "in": "query",
+                        "description": "Classic (pre-1.0) data-extension convention: a JSON-encoded data-extension query. When present, a data-extension response is returned instead of the manifest.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The service manifest",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v1+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v0.2+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "supported": { "type": "array", "items": { "type": "string" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "summary": "Reconciliation query batch",
+                "description": "Accepts a batch of reconciliation queries (0.2 object-keyed shape or 1.0-draft queries-array shape) and returns matching candidates. The response shape follows the request body shape, not the negotiated version, so existing clients keep working; the Accept header negotiates the response Content-Type (see the API description), and a 1.0-draft batch containing a condition whose matchType is not name, id or property is rejected with 422. Also accepts the classic application/x-www-form-urlencoded 'queries=<json>' form POST some 0.2 clients (incl. the local 0.2 test bench) still use, and the classic application/x-www-form-urlencoded 'extend=<json>' data-extension form POST OpenRefine's own client actually sends (see ReconciledDataExtensionJob.postExtendQuery) rather than the 1.0-draft canonical POST /extend route.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:reconcile",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "Selects the response shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one. Only relevant for the classic form-encoded 'extend=<json>' convention above; the regular query-batch shape is inferred from the body itself.",
+                        "schema": {
+                            "type": "string",
+                            "enum": ["0.2", "1.0-draft"]
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "Two batch shapes are accepted: a 1.0-draft object with a 'queries' array (documented here), or a 0.2 object keyed by query id. Only the first is described; note that the response shape follows the request body shape, not the negotiated version.",
+                                "properties": {
+                                    "queries": {
+                                        "type": "array",
+                                        "description": "The 1.0-draft query batch.",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "conditions": {
+                                                    "type": "array",
+                                                    "description": "At least one condition is required.",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "matchType": {
+                                                                "type": "string",
+                                                                "enum": ["name", "id", "property"],
+                                                                "description": "Required. Any other value, or a missing one, is rejected with 422 (see the 422 response): the body lists the unsupported and the supported values."
+                                                            },
+                                                            "propertyId": { "type": "string", "description": "Required when matchType is 'property'." },
+                                                            "propertyValue": {
+                                                                "description": "A single value, or an array of values when the condition allows several.",
+                                                                "oneOf": [
+                                                                    { "type": "string" },
+                                                                    { "type": "array", "items": { "type": "string" } }
+                                                                ]
+                                                            },
+                                                            "required": { "type": "boolean", "description": "1.0-draft only: drop candidates that do not satisfy the condition, instead of just scoring them." },
+                                                            "matchQualifier": { "type": "string", "enum": ["ExactMatch", "WildcardMatch"] },
+                                                            "matchQuantifier": { "type": "string", "enum": ["any", "all", "none"], "description": "1.0-draft only: how several propertyValues are combined. Defaults to 'any'." }
+                                                        }
+                                                    }
+                                                },
+                                                "type": { "type": "string", "description": "Restricts the search to one type." },
+                                                "limit": { "type": "integer", "description": "Maximum number of candidates per query." }
+                                            }
+                                        }
+                                    }
+                                },
+                                "additionalProperties": true
+                            }
+                        },
+                        "application/reconciliation.v1+json": {
+                            "schema": { "type": "object", "description": "Same shape as application/json: a structured syntax suffix type (RFC 6839) is parsed exactly like the plain type." }
+                        },
+                        "application/reconciliation.v0.2+json": {
+                            "schema": { "type": "object", "description": "Same shape as application/json: a structured syntax suffix type (RFC 6839) is parsed exactly like the plain type." }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "queries": {
+                                        "type": "string"
+                                    },
+                                    "extend": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The reconciliation result batch, labelled with the negotiated reconciliation media type when the client accepts it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v1+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v0.2+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A 1.0-draft query condition used a matchType this service does not support (supported: name, id, property). The body names the unsupported matchType(s).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "unsupportedMatchTypes": { "type": "array", "items": { "type": "string" } },
+                                        "supportedMatchTypes": { "type": "array", "items": { "type": "string" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/match": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "post": {
+                "summary": "Reconciliation query batch (alias)",
+                "description": "Alias of POST /api/reconcile, used by the 1.0-draft test bench, which posts queries to '<endpoint>/match'.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:reconcile",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "Two batch shapes are accepted: a 1.0-draft object with a 'queries' array (documented here), or a 0.2 object keyed by query id. Only the first is described; note that the response shape follows the request body shape, not the negotiated version.",
+                                "properties": {
+                                    "queries": {
+                                        "type": "array",
+                                        "description": "The 1.0-draft query batch.",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "conditions": {
+                                                    "type": "array",
+                                                    "description": "At least one condition is required.",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "matchType": {
+                                                                "type": "string",
+                                                                "enum": ["name", "id", "property"],
+                                                                "description": "Required. Any other value, or a missing one, is rejected with 422 (see the 422 response): the body lists the unsupported and the supported values."
+                                                            },
+                                                            "propertyId": { "type": "string", "description": "Required when matchType is 'property'." },
+                                                            "propertyValue": {
+                                                                "description": "A single value, or an array of values when the condition allows several.",
+                                                                "oneOf": [
+                                                                    { "type": "string" },
+                                                                    { "type": "array", "items": { "type": "string" } }
+                                                                ]
+                                                            },
+                                                            "required": { "type": "boolean", "description": "1.0-draft only: drop candidates that do not satisfy the condition, instead of just scoring them." },
+                                                            "matchQualifier": { "type": "string", "enum": ["ExactMatch", "WildcardMatch"] },
+                                                            "matchQuantifier": { "type": "string", "enum": ["any", "all", "none"], "description": "1.0-draft only: how several propertyValues are combined. Defaults to 'any'." }
+                                                        }
+                                                    }
+                                                },
+                                                "type": { "type": "string", "description": "Restricts the search to one type." },
+                                                "limit": { "type": "integer", "description": "Maximum number of candidates per query." }
+                                            }
+                                        }
+                                    }
+                                },
+                                "additionalProperties": true
+                            }
+                        },
+                        "application/reconciliation.v1+json": {
+                            "schema": { "type": "object", "description": "Same shape as application/json: a structured syntax suffix type (RFC 6839) is parsed exactly like the plain type." }
+                        },
+                        "application/reconciliation.v0.2+json": {
+                            "schema": { "type": "object", "description": "Same shape as application/json: a structured syntax suffix type (RFC 6839) is parsed exactly like the plain type." }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "queries": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The reconciliation result batch, labelled with the negotiated reconciliation media type when the client accepts it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v1+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            },
+                            "application/reconciliation.v0.2+json": {
+                                "schema": {
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": {
+                            "application/json": {
+                                "schema": { "type": "object" }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A 1.0-draft query condition used a matchType this service does not support (supported: name, id, property). The body names the unsupported matchType(s).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "error": { "type": "string" },
+                                        "message": { "type": "string" },
+                                        "unsupportedMatchTypes": { "type": "array", "items": { "type": "string" } },
+                                        "supportedMatchTypes": { "type": "array", "items": { "type": "string" } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/suggest/entity": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Suggest entities",
+                "description": "Entity auto-completion for a query prefix.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:suggest-entity",
+                "parameters": [
+                    { "name": "prefix", "in": "query", "schema": { "type": "string" } },
+                    { "name": "type", "in": "query", "schema": { "type": "string" } },
+                    { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "10" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.entity.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Suggested entities",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/suggest/property": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Suggest properties",
+                "description": "Property auto-completion for a query prefix.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:suggest-property",
+                "parameters": [
+                    { "name": "prefix", "in": "query", "schema": { "type": "string" } },
+                    { "name": "type", "in": "query", "schema": { "type": "string" } },
+                    { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.property.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Suggested properties",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/suggest/type": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Suggest types",
+                "description": "Reconciliation-type auto-completion for a query prefix.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:suggest-type",
+                "parameters": [
+                    { "name": "prefix", "in": "query", "schema": { "type": "string" } },
+                    { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's suggest.type.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Suggested types",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/suggest/flyout": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Suggest flyout",
+                "description": "Small HTML preview for a suggested entity, property, or type, shown on hover by OpenRefine's 0.2 suggest widget (see manifest.suggest.*.flyout_service_path). Has no 1.0-draft equivalent.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:suggest-flyout",
+                "parameters": [
+                    { "name": "kind", "in": "query", "schema": { "type": "string", "enum": ["entity", "property", "type"] } },
+                    { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's flyout_service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Flyout preview",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/preview": {
+            "get": {
+                "summary": "Entity preview",
+                "description": "Small HTML preview of an entity, meant to be embedded in an iframe (see manifest.preview).",
+                "tags": ["reconcile"],
+                "operationId": "reconc:preview",
+                "parameters": [
+                    { "name": "id", "in": "query", "required": true, "schema": { "type": "string" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's preview.url, which always includes it; these routes always return HTML (they do not negotiate on Accept).", "schema": { "type": "string" } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML preview",
+                        "content": { "text/html": { "schema": { "type": "string" } } }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/entity/{id}": {
+            "get": {
+                "summary": "Entity view",
+                "description": "Redirects to the entity's real browse page when one exists (person, place), otherwise a minimal fallback HTML page (see manifest.view).",
+                "tags": ["reconcile"],
+                "operationId": "reconc:entity",
+                "parameters": [
+                    { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's view.url, which always includes it; these routes always return HTML (they do not negotiate on Accept).", "schema": { "type": "string" } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "HTML fallback page",
+                        "content": { "text/html": { "schema": { "type": "string" } } }
+                    },
+                    "303": {
+                        "description": "Redirect to the real browse page"
+                    },
+                    "404": {
+                        "description": "No such entity"
+                    }
+                }
+            }
+        },
+        "/api/reconcile/extend": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "post": {
+                "summary": "Data extension",
+                "description": "Fetches property values for a batch of entity ids (1.0-draft canonical path). The response shape follows the negotiated protocol version: 'rows' is an array of {id, properties} objects in 1.0-draft, and an id-keyed object of property-id-keyed value arrays in 0.2. The classic GET '<endpoint>?extend=...' convention is handled directly on GET /api/reconcile.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:extend",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "Selects the response shape for a specific protocol version ('0.2' or '1.0-draft') when the Accept header does not already select one.",
+                        "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "ids": { "type": "array", "items": { "type": "string" }, "description": "The entity ids to fetch property values for." },
+                                    "properties": {
+                                        "type": "array",
+                                        "items": { "type": "object", "properties": { "id": { "type": "string" } } },
+                                        "description": "The properties to fetch."
+                                    }
+                                },
+                                "additionalProperties": true
+                            }
+                        },
+                        "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                        "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The data-extension response",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    },
+                    "406": {
+                        "description": "The Accept header listed reconciliation protocol versions this service does not serve",
+                        "content": { "application/json": { "schema": { "type": "object" } } }
+                    }
+                }
+            }
+        },
+        "/api/reconcile/extend/propose": {
+            "parameters": [
+                { "name": "Accept", "in": "header", "description": "Reconciliation media type selecting the protocol version of this response: application/reconciliation.v1+json (1.0-draft) or application/reconciliation.v0.2+json (0.2). Matching is exact (v1 is not v1.1), q-factors break ties, and only unsupported variants yield 406. Without one, ?version= and then the documented default (1.0-draft) apply, and plain application/json stays application/json (see the API description).", "schema": { "type": "string" } }
+            ],
+            "get": {
+                "summary": "Property proposal",
+                "description": "Suggests properties that can be fetched via data extension for a given type.",
+                "tags": ["reconcile"],
+                "operationId": "reconc:extend-propose",
+                "parameters": [
+                    { "name": "type", "in": "query", "schema": { "type": "string" } },
+                    { "name": "limit", "in": "query", "description": "Parsed leniently and clamped server-side; a non-numeric value falls back to the default rather than erroring.", "schema": { "type": "string", "default": "20" } },
+                    { "name": "version", "in": "query", "description": "Accepted for parity with the 0.2 manifest's extend.propose_properties.service_path, which always includes it; these routes return the same body shape for both versions, but the parameter still feeds negotiation when Accept names no reconciliation media type (see the API description).", "schema": { "type": "string", "enum": ["0.2", "1.0-draft"] } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Proposed properties",
+                        "content": {
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v1+json": { "schema": { "type": "object" } },
+                            "application/reconciliation.v0.2+json": { "schema": { "type": "object" } }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "security": [
+        {
+            "cookieAuth": []
+        },
+        {
+            "basicAuth": []
+        }
+    ]
+}

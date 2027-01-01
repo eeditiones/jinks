@@ -233,6 +233,28 @@ declare %private function anno:delete($nodes as node()*, $target as node()) {
                 $node
 };
 
+(:~
+ : Attributes of the edited element after applying the annotation's properties to it.
+ :
+ : MERGE, not replace: a submitted non-empty value wins, a submitted empty value removes that
+ : attribute (that is how the editor expresses a field the user cleared), and every attribute
+ : the editor did not submit stays exactly as it was. Rebuilding the element from the
+ : properties map alone - which is what this used to do - silently discarded everything the
+ : form does not map: editing a <persName> dropped its @type/@corresp/@n, and a document from
+ : another collection would have had its identifier attribute rewritten just by being touched.
+ : The contract is pinned in test/cypress/e2e/api/entity-attributes.cy.js.
+ :)
+declare %private function anno:merge-attributes($node as element(), $properties as map(*)?) as attribute()* {
+    let $submitted := if (exists($properties)) then map:keys($properties) else ()
+    return (
+        $node/@*[not(local-name(.) = $submitted)],
+        for $key in $submitted
+        let $value := $properties($key)
+        where $value != ''
+        return attribute { $key } { $value }
+    )
+};
+
 declare %private function anno:modify($nodes as node()*, $target as node(), $annotation as map(*)) {
     for $node in $nodes
     return
@@ -264,12 +286,7 @@ declare %private function anno:modify($nodes as node()*, $target as node(), $ann
                     }
                 else if ($node is $target) then
                     element { node-name($node) } {
-                        map:for-each($annotation?properties, function($key, $value) {
-                            if ($value != '') then
-                                attribute { $key } { $value }
-                            else
-                                ()
-                        }),
+                        anno:merge-attributes($node, $annotation?properties),
                         anno:modify($node/node(), $target, $annotation)
                     }
                 else
@@ -280,12 +297,7 @@ declare %private function anno:modify($nodes as node()*, $target as node(), $ann
             case element() return
                 if ($node is $target) then
                     element { node-name($node) } {
-                        map:for-each($annotation?properties, function($key, $value) {
-                            if ($value != '') then
-                                attribute { $key } { $value }
-                            else
-                                ()
-                        }),
+                        anno:merge-attributes($node, $annotation?properties),
                         anno:modify($node/node(), $target, $annotation)
                     }
                 else

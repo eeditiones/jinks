@@ -404,7 +404,7 @@
           <title>Toolbar</title>
           <mediaobject>
             <imageobject>
-              <imagedata fileref="ann-toolbar.png" width="400px"/>
+              <imagedata fileref="ann-toolbar.png" width="300px"/>
             </imageobject>
           </mediaobject>
         </figure>
@@ -549,6 +549,43 @@
         <guimenuitem>Admin</guimenuitem> /<guimenuitem>App Generator</guimenuitem>. In the form,
       make sure to choose the ODD called "Annotations" and select "Annotation Editing" as
       template.</para>
+    <section xml:id="annotation-identifier">
+      <title>Configuring the entity identifier</title>
+      <para>Which attributes an entity annotation writes is one app-wide setting, not a per-type
+        decision: <option>key</option> in <filename>config.json</filename>'s
+          <option>features.annotate.configs.&lt;doctype&gt;</option> block names the attribute that
+        holds the entity's <emphasis>id</emphasis>. Its default is <code>"key"</code> — the id goes
+        into <literal>@key</literal> and nothing else is written, exactly as TEI Publisher has
+        always done it. Setting it to <code>"ref"</code> (as the reconciliation demo app does) is
+        what selects the id+label convention:</para>
+      <programlisting language="json" xml:space="preserve"><![CDATA[{
+    "features": {
+        "annotate": {
+            "configs": {
+                "tei": {
+                    "key": "ref"
+                }
+            }
+        }
+    }
+}]]></programlisting>
+      <para>The <emphasis>label</emphasis> attribute is derived from <option>key</option> and is
+        empty for the default: with <code>"key"</code> nothing but the id is written, for any other
+        value the canonicalized label goes into <literal>@key</literal> (so with
+          <code>"ref"</code> the id lands in <literal>@ref</literal> and the label in
+          <literal>@key</literal>). An explicit <option>label</option> overrides the derivation for
+        exotic combinations, e.g. <code>"key": "corresp", "label": "key"</code>.</para>
+      <para>The editor, the generated server module and the connectors' <option>fields</option>
+        mapping all read that one pair, so they cannot disagree; see <link
+          linkend="connector-fields">Mapping matched fields to output attributes</link> above for
+        how a connector declares which additional properties it imports, and for the effect the
+        pair has on such a mapping.</para>
+      <para>Both settings are read leniently and neither rewrites anything: whichever attribute an
+        existing annotation already stores its id in keeps holding it after an edit (a document is
+        never migrated from one convention to the other, so a collection may hold both shapes), and
+        attributes the editor does not map are preserved when an annotation is modified. An app
+        which declares nothing therefore keeps reading and writing exactly what it always did.</para>
+    </section>
     <section xml:id="annotation-authorities">
       <title>Configuring Authorities</title>
       <para>In its current state, TEI Publisher supports the following external authorities for
@@ -582,11 +619,12 @@
             </listitem>
           </varlistentry>
           <varlistentry>
-            <term>Reconciliation</term>
+            <term>ReconciliationService</term>
             <listitem>
               <para><link xlink:href="https://reconciliation-api.github.io/testbench/"
                   >Reconciliation Service</link> – arbitrary entities, provided by any
-                reconciliation service</para>
+                reconciliation service (including your own, see <link xlink:href="reconcile.xml"
+                  >Reconciliation Service API</link>)</para>
             </listitem>
           </varlistentry>
           <varlistentry>
@@ -608,8 +646,12 @@
         </variablelist></para>
       <para>The HTML template defining the user interface of the annotations editor determines which
         authority is used for which annotation type and can be easily adjusted. Just edit the
-          <filename> templates/pages/annotate.html</filename> file, which can be done in eXide (or
-        any editor of your choice). A simple configuration looks as follows:</para>
+          <filename>authority-config</filename> block in the doctype-specific page template — e.g.
+          <filename>templates/pages/annotate-tei.html</filename> for TEI documents (<filename
+            >templates/pages/annotate.html</filename> is a shared base template with no content of
+        its own — see <link linkend="annotations-config">Configuring Annotations</link> below) —
+        which can be done in eXide (or any editor of your choice). A simple configuration looks as
+        follows:</para>
       <programlisting language="xml" xml:space="preserve"><![CDATA[
 <pb-authority-lookup subscribe="transcription" emit="transcription">
     <pb-authority connector="GND" name="organization" prefix="gnd"></pb-authority>
@@ -628,10 +670,215 @@
               above</para>
           </listitem>
         </itemizedlist></para>
+      <caution>
+        <para>The <option>connector</option> value must match one of the names listed above
+            <emphasis>exactly</emphasis>, including capitalization — for example
+            <code>ReconciliationService</code>, not <code>Reconciliation</code> or
+            <code>reconciliationservice</code>. An unrecognized value does not raise an error or a
+          warning of any kind: it silently falls back to the <emphasis>Metagrid</emphasis>
+          connector. If your authority lookups appear to be querying <code
+            >api.metagrid.ch</code> instead of the service you configured, this is almost always
+          the cause — double-check the exact spelling of <option>connector</option> first.</para>
+      </caution>
       <para>In addition, you may define a <option>prefix</option>: this will be prepended to the
         xml:id referenced by the resulting TEI element (separated by a hyphen "-"). For example, you
         may want to prefix the numeric IDs received from GND with the prefix "gnd" to obtain an XML
         ID like "gnd-124507514" since a number alone would not be a valid @xml:id.</para>
+      <section xml:id="connector-fields">
+        <title>Mapping matched fields to output attributes</title>
+        <para>By default, selecting a matched entry writes just one value — its id — into the
+          annotation's reference/key attribute (the same one editable in the "Annotation Details"
+          panel); an app which configures a separate label attribute (see <link
+            linkend="annotations-config">Configuring Annotations</link>) writes the match's name as
+          well. A connector can be configured, via a <option>fields</option> attribute on its
+          <sgmltag>pb-authority</sgmltag> element, to write <emphasis>additional</emphasis>
+          properties of the match into further, independently named output attributes — for example
+          its name into its own attribute and its id into another, rather than the id going to both
+          purposes at once:</para>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="ReconciliationService" name="person" endpoint="..." type="person"
+    fields="ref=id,key=label,link=link"/&gt;</programlisting>
+        <para>The value is a comma-separated list of <code>target=source</code> pairs. Each
+            <emphasis>target</emphasis> is the name of an output attribute. You do
+            <emphasis>not</emphasis> have to declare a form field for it: the annotation form only
+          carries the visible id field, and a hidden input is created for any other target as soon
+          as a match provides a value for it. Adding a mapping here is therefore the only edit
+          required, and a target which no match ever provides simply never appears. Recognized
+            <emphasis>source</emphasis> values are:<variablelist>
+            <varlistentry>
+              <term>id</term>
+              <listitem>
+                <para>the matched entry's id — used as-is, unescaped, since ids are already safe
+                  attribute values.</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
+              <term>label</term>
+              <listitem>
+                <para>the matched entry's display name, automatically converted into a
+                  hyphen-separated token safe to use as part of an @xml:id or attribute value (e.g.
+                    <emphasis>"Thurneysen, Eduard"</emphasis> becomes
+                    <emphasis>"Thurneysen-Eduard"</emphasis>), matching the hyphenated id convention
+                  already used elsewhere (e.g. <emphasis>gnd-119442086</emphasis>).</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
+              <term>link</term>
+              <listitem>
+                <para>a URL that resolves to the matched entry inside its own source, when the
+                  connector reports one: a reconciliation service's <option>view.url</option>, a
+                  GND id resolved to <literal>https://d-nb.info/gnd/…</literal>, a GeoNames id to
+                    <literal>https://www.geonames.org/…</literal>, or — for a local register entry —
+                  the target of its first <sgmltag>ptr</sgmltag>. It is a property of the match
+                  itself, not something fetched per service, so it works uniformly across all
+                  connectors, e.g. <literal>fields="link=link"</literal> written into a
+                    <option>link</option> attribute.</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
+              <term>connector</term>
+              <listitem>
+                <para>the authority which produced this match — <emphasis>not</emphasis> a value
+                  taken from the matched entry, but the connector itself. This is how an
+                  annotation can record where an entity came from, e.g.
+                    <literal>fields="link=link,source=connector"</literal> writes the authority into
+                  a <option>source</option> attribute (TEI's own <code>@source</code> is available
+                  on every element, so this is valid TEI, and it is the same attribute a copied
+                  local-register entry already uses for its provenance).</para>
+                <para>The token is short and machine-friendly, unlike the display-oriented
+                    <option>provider</option> property (<emphasis>"GND"</emphasis>,
+                    <emphasis>"Reconciliation (gnd)"</emphasis>). It is, in order of precedence: the
+                  connector's own <option>source</option> attribute, if it declares one; else its
+                    <option>prefix</option> (which already names the authority its ids are prefixed
+                  with, e.g. <literal>gnd</literal>); else its type in lower case with a trailing
+                  <emphasis>Service</emphasis> dropped
+                  (<literal>ReconciliationService</literal> becomes
+                    <literal>reconciliation</literal>). Declare <option>source</option> for a service
+                  which has no prefix of its own, so its matches are not all recorded as the generic
+                  type — or when two services of the same type are federated and should stay
+                  distinguishable:</para>
+                <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person" fields="link=link,source=connector"&gt;
+    &lt;pb-authority connector="ReconciliationService" source="tp-reconc"
+        endpoint="..." type="person"/&gt;
+    &lt;pb-authority connector="GND" prefix="gnd"/&gt;
+&lt;/pb-authority&gt;</programlisting>
+                <para>Because the token names the connector which actually answered, a single
+                  mapping on the wrapper is enough for all of them: inside a
+                    <option>Custom</option> wrapper it resolves per match (here
+                    <literal>tp-reconc</literal> or <literal>gnd</literal>), and for a hit from the
+                  wrapper's own register it is <literal>register_&lt;name&gt;</literal>
+                    (<literal>register_person</literal> for the “person” register, mirroring the
+                    <literal>/api/register/person</literal> route those entries come from) — not the
+                  wrapper's. The value is written where the mapping says, so it is one attribute on
+                  the annotation element.</para>
+                <para>The <literal>register_</literal> prefix is deliberate: a local hit is
+                  this app's <emphasis>own</emphasis> data, and without it a register named
+                  “person” would be indistinguishable from an external authority that happens to
+                  be called “person” — even though only one of them is local. A
+                    <option>source</option> attribute on the wrapper overrides the derived token
+                  entirely (e.g. <literal>source="local"</literal>), and a
+                    <option>Custom</option> without a <option>name</option> has no register to
+                  name, so it falls back to its type.</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
+              <term>extend:propertyId</term>
+              <listitem>
+                <para>a property fetched from the service's data-extension endpoint — see <link
+                    linkend="connector-reconciliation">Reconciliation Service Connector</link>
+                  below, the only connector that currently supports this source form.</para>
+              </listitem>
+            </varlistentry>
+          </variablelist></para>
+        <para>A <option>fields</option> mapping normally does not mention the entity's identity at
+          all. The <sgmltag>pb-authority-lookup</sgmltag> element receives the app's configured
+            <option>key</option> and <option>label</option> attributes (the same pair the editor and
+          the generated server module use — see the <link linkend="annotations-config">config
+            section</link> below) and hands them on to its connectors. Each connector appends
+            <code>&lt;key&gt;=id</code> to its mapping unless the mapping already names an
+            <code>id</code> source, and <code>&lt;label&gt;=label</code> if a label attribute is
+          configured and the mapping does not already name a <code>label</code> source. The mapping
+          above and <literal>fields="link=link"</literal> therefore produce the same identity; the
+          latter is the core of what the shipped profiles use (they add
+            <literal>source=connector</literal> to it, see above). You may still name the identity
+          yourself — wholly
+          or in part — if you need to, e.g. to write the id into an attribute other than the
+          configured one for a particular authority.</para>
+        <para>Leaving <option>fields</option> unset — or setting it to the empty string — reproduces
+          the previous single-id behaviour: the id goes into the reference/key attribute and nothing
+          else is written (plus the label, if one is configured). Existing configurations keep
+          working unchanged.</para>
+        <para>A connector nested inside a <option>Custom</option> connector may declare its own
+            <option>fields</option> as well, and that is the recommended way to federate services
+          with different property sets. Two rules apply, and the shipped “person” authority uses
+          both:</para>
+        <itemizedlist>
+          <listitem>
+            <para>the wrapper's mapping still fills in every target the nested one does not name —
+              a target shared by all the authorities it federates is therefore written once, on
+              the wrapper;</para>
+          </listitem>
+          <listitem>
+            <para>where both declare the same target, the nested (more specific) declaration wins
+              for that connector's own matches.</para>
+          </listitem>
+        </itemizedlist>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person"
+    fields="link=link,gnd=extend:gnd,source=connector"&gt;
+    &lt;pb-authority connector="ReconciliationService" source="tp-reconc"
+        endpoint="..." type="person" fields="role=extend:occupation"/&gt;
+    &lt;pb-authority connector="GND" prefix="gnd" fields="role=extend:profession"/&gt;
+&lt;/pb-authority&gt;</programlisting>
+        <para>Every match therefore gets the authority <option>link</option>, the GND id (where
+          there is one) and the authority it came from, whichever nested connector — or the local
+          register the wrapper searches itself — answered. In addition, a reconciled match records
+          the person's occupation from this project's own <tag>occupation</tag> element, and a
+          match from the GND connector records it from lobid's
+            <code>professionOrOccupation</code>. The same real-world fact is thus fetched under two
+          different property ids, which is exactly what a wrapper-level rule could not express: an
+            <literal>extend:</literal> source is resolved by property <emphasis>id</emphasis>, so
+          naming just one of them on the wrapper would produce a value for one authority's matches
+          and silently nothing for the other's. A nested declaration of a target the wrapper also
+          names replaces the wrapper's value for that connector's matches, which is the way to
+          override a generic rule with a specific one.</para>
+        <caution>
+          <para>Moving the id to a target other than the reference/key attribute — as the
+                <literal>ref=id</literal> example above does — is configured once for the whole app:
+              <option>key</option> (and, normally derived from it, <option>label</option>) in
+                <filename>config.json</filename>'s
+                <option>features.annotate.configs.&lt;doctype&gt;</option> block:</para>
+          <programlisting language="json" xml:space="preserve"><![CDATA[{
+    "features": {
+        "annotate": {
+            "configs": {
+                "tei": {
+                    "key": "ref"
+                }
+            }
+        }
+    }
+}]]></programlisting>
+          <para>The editor page, the generated server module and the connectors' <option>fields</option>
+            mapping all read that one pair, so they cannot disagree — and it applies to every
+            annotation type, so there is no per-type map to maintain. (The
+                <option>keyMap</option> setting of earlier versions is gone for that reason, and no
+            shipped profile sets it.) As a safety net, the click-to-view popup falls back to the
+            plain <literal>@key</literal> attribute for an annotation where its configured id
+            attribute is missing — so an entity tagged before such a change, or one hand-written
+            with the id in @key, still shows its real details rather than
+                <emphasis>"Entity not found"</emphasis>. Entities created through the editor always
+            carry the id in the configured attribute.</para>
+        </caution>
+        <figure>
+            <title>Clicking an already-tagged person entity: the popup shows the entity's real
+                preview (here, fetched live from the connector's own service) rather than a bare
+                id or "Entity not found"</title>
+            <mediaobject>
+                <imageobject>
+                    <imagedata fileref="reconcile-annotate-detail.png" width="500px"/>
+                </imageobject>
+            </mediaobject>
+        </figure>
+      </section>
       <para>Some connectors require additional configuration attributes. At the moment those are the
           <emphasis> GeoNames</emphasis>, <emphasis>Airtable</emphasis> and
           <emphasis>Reconciliation</emphasis> connectors. GeoNames requires you to register a user,
@@ -765,16 +1012,81 @@
           cleaning software <link xlink:href="openrefine.org/">OpenRefine</link>. The specification
           is an open, <link xlink:href="https://www.w3.org/community/reconciliation/"
             >community-maintained</link> standard now, and several authority data providers offer
-          comforming API endpoints. GeoNames, the German GND (again via lobid), Getty vocabularies
+          conforming API endpoints. GeoNames, the German GND (again via lobid), Getty vocabularies
           and Wikidata are some examples – find a list of current services at the <link
-            xlink:href="https://reconciliation-api.github.io/testbench/">service testbench</link>.
-          In addition to the general attributes described above, the only additional bit of
-          configuration is the service URL that should be queried. You specify it in the "endpoint"
-          attribute:</para>
-        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Reconciliation" name="term" prefix="wd" endpoint="https://wikidata.reconci.link/api"/></programlisting>
+            xlink:href="https://reconciliation-api.github.io/testbench/">service testbench</link>
+          (or run your own TEI Publisher application's <emphasis>reconcile</emphasis> profile as
+          the service — see <link xlink:href="reconcile.xml">Reconciliation Service API</link>).
+          In addition to the general attributes described above, the required bit of configuration
+          is the service URL that should be queried, given in the <option>endpoint</option>
+          attribute. Both the 0.2 and 1.0-draft versions of the protocol are supported and detected
+          automatically from the service's own manifest.</para>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="ReconciliationService" name="term" prefix="wd" endpoint="https://wikidata.reconci.link/api"/></programlisting>
         <para>This will retrieve authority entries from wikidata.</para>
-        <para>Currently, the Reconciliation connector cannot be used as a data provider for the
-          Custom connector described below. This will be added in a future release.</para>
+        <para>Two further attributes are optional:<variablelist>
+            <varlistentry>
+              <term>type</term>
+              <listitem>
+                <para>The reconciliation type id to query for (passed as the query's
+                    <code>type</code>), for services whose type vocabulary doesn't match your
+                  annotation type names one-to-one. Defaults to the <option>name</option> attribute
+                  of the enclosing <tag>pb-authority</tag> if omitted, which is correct for
+                  most services, including this project's own <emphasis>reconcile</emphasis>
+                  profile (whose type ids — <emphasis>person</emphasis>,
+                    <emphasis>place</emphasis>, <emphasis>organization</emphasis>,
+                    <emphasis>work</emphasis> — are chosen to match common annotation type names
+                  precisely for this reason).</para>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
+              <term>limit</term>
+              <listitem>
+                <para>Maximum number of candidates to request per query. Left to the service's own
+                  default if omitted.</para>
+              </listitem>
+            </varlistentry>
+          </variablelist></para>
+        <para>Results in the lookup list are labeled with the provider name
+            <emphasis>Reconciliation</emphasis>, plus the connector's <option>prefix</option> in
+          parentheses if one is set (e.g. <emphasis>Reconciliation (wd)</emphasis>) — useful for
+          telling results apart when more than one reconciliation-style authority is configured for
+          the same or different annotation types.</para>
+        <figure>
+            <title>Search results for a person entity, nested inside a Custom connector: a local
+                register match (badge "local") alongside GND candidates (badge "GND")</title>
+            <mediaobject>
+                <imageobject>
+                    <imagedata fileref="reconcile-annotate-search.png" width="500px"/>
+                </imageobject>
+            </mediaobject>
+        </figure>
+        <para>The Reconciliation Service connector can also be nested inside the <emphasis
+            >Custom</emphasis> connector described below, exactly like any other connector,
+          allowing matches from a reconciliation service to be copied into and enriched within
+          your local TEI register.</para>
+        <para>If the service advertises the specification's optional <code>/suggest/entity</code>
+          endpoint in its manifest, the connector automatically prefers it over the full batch
+              <code>/reconcile</code> endpoint while the user is typing — the same lighter-weight
+          endpoint OpenRefine's own auto-complete uses — falling back to the full endpoint
+          transparently for services that don't advertise it. Since <code>/suggest/entity</code>
+          only ever returns a plain prefix match on a candidate's own preferred name/label, results
+          may differ from what a full name search finds (no fuzzy/typo tolerance, no confidence
+          score); this only affects the live-typing suggestions, not a full explicit search.</para>
+        <para>Beyond the general <code>id</code>/<code>label</code> sources described in <link
+            linkend="connector-fields">Mapping matched fields to output attributes</link> above,
+          this connector also supports <code>extend:propertyId</code> sources — fetching an
+          additional property value via the service's data-extension endpoint for whichever single
+          entry the user actually selects (one extra request per selection, not per search
+          result):</para>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="ReconciliationService" name="person" endpoint="..." type="person"
+    fields="key=label,ref=id,gnd=extend:gnd"/&gt;</programlisting>
+        <para>Here, selecting a match writes its escaped name to <code>@key</code>, its plain id to
+          a new <code>@ref</code> attribute, and — fetched on the fly via <code>/extend</code> — its
+          GND identifier to a new <code>@gnd</code> attribute, provided the service defines a "gnd"
+          property for this type (see its own <code>/extend/propose?type=...</code> response for
+          which property ids it actually offers) and the specific matched entity has a value for
+          it; a property with no value for that particular entity is simply omitted, not written as
+          an empty attribute.</para>
       </section>
       <section xml:id="connector-custom">
         <title>Custom Connector</title>
@@ -822,13 +1134,32 @@
           is stored in a TEI document residing in <filename>data/registry.xml</filename>. You can
           change the location by modifying the variable
             <varname>$anno:local-authority-file</varname> in the annotation configuration,
-            <filename>modules/annotation-config.xqm</filename>. You can also change the function
+            <filename>modules/annotations/tei-annotation-config.xqm</filename>. You can also change the function
             <function>rapi:insert-point</function> to configure where exactly the local entity
           definitions will be stored.</para>
-        <note>
-          <para>Currently, it is not possible to use the Reconciliation connector described above in
-            the context of the Custom connector. This will be added in a future release.</para>
-        </note>
+        <para>Any of the connectors described above — including the Reconciliation Service
+          connector — can be nested inside the custom connector in exactly the same way. For
+          example:</para>
+        <programlisting language="xml" xml:space="preserve">&lt;pb-authority connector="Custom" name="person">
+    &lt;pb-authority connector="ReconciliationService" prefix="wd" endpoint="https://wikidata.reconci.link/api">&lt;/pb-authority>
+&lt;/pb-authority></programlisting>
+        <tip>
+          <para>Nesting <emphasis>more than one</emphasis> connector inside <emphasis>Custom</emphasis>
+            — e.g. both GND and a Reconciliation Service, so either can supply a match — is fully
+            supported. A wrapper-level <literal>extend:propertyId</literal> field source (see <link
+                linkend="connector-fields">Mapping matched fields to output attributes</link>) is
+            requested by its <emphasis>property id</emphasis>, not by which connector should
+            answer it: whichever nested connector is tried first and can supply that same property
+            id for the selected match wins, regardless of where the match itself came from. That is
+            what you want for a fact both authorities expose under the same property id — the GND
+            identifier, for example, which the shipped configuration maps once on the wrapper as
+            <literal>gnd=extend:gnd</literal>. When they expose the same fact under
+            <emphasis>different</emphasis> property names, do not rename one of them to match:
+            declare <option>fields</option> on each nested connector with its own property id (see
+            the “person” example in <link linkend="connector-fields">Mapping matched fields to
+            output attributes</link>) and leave the wrapper's mapping for what all of them have in
+            common.</para>
+        </tip>
       </section>
     </section>
     <section xml:id="annotations-config">
@@ -845,15 +1176,28 @@
         files within TEI Publisher or generated apps:</para>
       <variablelist>
         <varlistentry>
-          <term><filename>templates/pages/annotate.html</filename></term>
+          <term><filename>templates/pages/annotate-tei.html</filename></term>
           <listitem>
-            <para>The HTML page for the annotation editor</para>
+            <para>The HTML page for the TEI annotation editor.
+                <filename>templates/pages/annotate.html</filename> is a base template with empty
+              content blocks, extended by a doctype-specific page — <filename
+                >annotate-tei.html</filename> for TEI documents, <filename
+                >annotate-jats.html</filename> for JATS — which is where the actual toolbar/form
+              markup lives; edit the doctype-specific page, not the base one.</para>
           </listitem>
         </varlistentry>
         <varlistentry>
-          <term><filename>modules/annotation-config.xqm</filename></term>
+          <term><filename>modules/annotations/tei-annotation-config.xqm</filename></term>
           <listitem>
-            <para>Defines how annotations are mapped to TEI</para>
+            <para>Defines how annotations are mapped to TEI for TEI documents. The
+                <filename>annotation-config.xqm</filename> a generated app also ships is a
+                <emphasis>generated dispatcher</emphasis> (from <filename
+                >annotation-config.tpl.xqm</filename>, listed in <filename>config.json</filename>'s
+                <code>features.annotate.configs</code>) that delegates to one file per registered
+              document type — do not hand-edit it directly, a regeneration will overwrite it;
+              edit the doctype-specific module instead (<filename
+                >tei-annotation-config.xqm</filename> for TEI, or add a new
+                <code>configs</code> entry and module for another format).</para>
           </listitem>
         </varlistentry>
         <varlistentry>
@@ -864,9 +1208,17 @@
           </listitem>
         </varlistentry>
       </variablelist>
+      <caution>
+        <para>The walkthrough below (toolbar button markup, class names like <option
+            >header-toolbar</option>/<option>icon-group</option>) illustrates the general
+          mechanism, but predates TEI Publisher 10's page-template layout and may not match
+          today's <filename>annotate-tei.html</filename> verbatim — check the current template's
+          own <code>annotation-toolbar</code>/<code>annotation-form</code> blocks for the exact
+          markup shape before copying these snippets literally.</para>
+      </caution>
       <para>Let's assume we would like to support an annotation to tag foreign language passages
         with the TEI <tag>foreign</tag> element:</para>
-      <para>First, open <filename>templates/pages/annotate.html</filename> in eXide and locate the
+      <para>First, open <filename>templates/pages/annotate-tei.html</filename> in eXide and locate the
           <tag> div</tag> with class <option>header-toolbar</option>. This is the main toolbar and
         you'll find the list of <option>annotation-action</option> buttons in the second
           <option>span.icon-group</option>. Like many elements in TEI Publisher, <tag>
@@ -931,8 +1283,8 @@
       </variablelist>
       <para>If you reload the annotation editor in the browser, you should now see your new button.
         However, TEI Publisher does not yet know how to translate the new annotation into actual TEI
-        markup. To fix this, open <filename>modules/annotation-config.xqm</filename> and search for
-        the function <function>anno:annotations</function>. This is a long switch statement with
+        markup. To fix this, open <filename>modules/annotations/tei-annotation-config.xqm</filename>
+        and search for the function <function>anno:annotations</function>. This is a long switch statement with
         cases corresponding to the different annotation types. Add a new case at the top:</para>
       <programlisting>declare function anno:annotations($type as xs:string, $properties as map(*), $content as function(*)) {
     switch ($type)
@@ -972,7 +1324,7 @@
         better if we could also indicate the used language in <tag>foreign</tag>. This means we have
         to change our annotation from a mere toggle into one which can take an additional
         parameter:</para>
-      <para>To achieve this, go back to <filename>templates/pages/annotate.html</filename> and
+      <para>To achieve this, go back to <filename>templates/pages/annotate-tei.html</filename> and
         remove the <option>toggle</option> class from the <tag>paper-icon-button</tag>:</para>
       <programlisting>&lt;paper-icon-button class="annotation-action" title="Foreign"
         data-type="foreign" icon="icons:language" data-shortcut="⌘+⇧+b,ctrl+⇧+b"
@@ -992,7 +1344,7 @@
         remember it for later. The label should contain a short title, which will be shown next to
         the input.</para>
       <para>Finally, we need to change our rule in
-          <filename>modules/annotation-config.xqm</filename> to add the new parameter to the
+          <filename>modules/annotations/tei-annotation-config.xqm</filename> to add the new parameter to the
         generated <tag>foreign</tag> element. Navigate to the file and change the
           <function>anno:annotations</function> function as follows:</para>
       <programlisting>declare function anno:annotations($type as xs:string, $properties as map(*), $content as function(*)) {
@@ -1173,6 +1525,67 @@
             </imageobject>
           </mediaobject>
         </figure>
+      </section>
+      <section xml:id="register-copy">
+        <title>What is copied into a local register entry</title>
+        <para>Creating a local entry from an external authority is a deliberate, shallow copy:
+          only the identity of the entity plus the prose the editor is expected to maintain are
+          taken over. Everything else remains with the authority, which stays the source of truth
+          for the fields it owns.</para>
+        <para>A newly created entry therefore carries:</para>
+        <itemizedlist>
+          <listitem>
+            <para>the authority's identifier, as technical metadata rather than as prose — an
+                <code>&lt;idno type="GND"&gt;https://d-nb.info/gnd/118540238&lt;/idno&gt;</code> for
+              a GND person or organisation, a <code>&lt;ptr type="geonames"
+                target="https://www.geonames.org/…"/&gt;</code> for a place;</para>
+          </listitem>
+          <listitem>
+            <para>provenance attributes on the entry itself: <code>@source</code> naming the
+              authority and <code>@synced</code> the date the copy was taken, e.g.
+                <code>&lt;person xml:id="gnd-118540238" source="GND"
+              synced="2026-12-30"&gt;</code>;</para>
+          </listitem>
+          <listitem>
+            <para>human-editable TEI prose — name, dates, professions, a note or short biography —
+              i.e. exactly the fields the editor can correct and translate. No copy of the
+              authority's internal record is kept.</para>
+          </listitem>
+        </itemizedlist>
+        <para>Identifiers are not frozen. The <emphasis>Identifiers</emphasis> list in the editor
+          shows an entry's id and source as read-only rows, so where an entry came from is always
+          visible, and lets you add further <code>idno</code> and <code>ptr</code> elements — the
+          usual way to record a second authority (a VIAF or Wikidata id) alongside the GND one. Updating
+          a local entry from its authority stays a deliberate manual act: nothing in the register is
+          overwritten silently.</para>
+        <para>What ends up in the document is the identity, not the prose: the matched id in
+            <code>@ref</code>, a hyphenated form of the label in <code>@key</code>, the entry's
+          own URL in <code>@link</code> (see <link linkend="connector-fields">Mapping matched
+          fields to output attributes</link>), for a person the GND identifier in
+            <code>@gnd</code>, and the authority it came from in <code>@source</code> —
+            <code>register_person</code> when the match came from this app's own “person”
+          register, or the external authority's name when it came from one of the connectors.
+          Older documents storing just the id in
+            <code>@key</code> — the original convention, still emitted when a register entry has
+          no separate id — keep working: when resolving an entry, the stylesheet takes the first of
+            <code>@ref</code> and <code>@key</code> that actually resolves to a register entry, so
+          an id in either attribute is found.</para>
+        <para>A document therefore stands on its own: the identity attributes are all it needs to
+          be rendered, indexed and resolved. The local entry has exactly two purposes — it gives a
+          human a place to read and maintain the entity's prose in the register browsers, and it
+          gives the application an id namespace in which <code>@ref</code> resolves to an entry
+          (and thus to a register page). Nothing in the document is ever re-read from it.</para>
+        <para>Which is also why an annotation keeps working when its local entry is missing — the
+          normal state for an entity that was copied from an authority but never edited locally,
+          and after any reinstall that resets the shipped register files. The document and its
+          rendering are then unchanged; only the detail popup behaves differently: with no local
+          entry it asks the authority for a preview, and if that does not know the id either it
+          degrades to “not found” without touching the document.</para>
+        <para>Since the files under <code>data/registers</code> are part of the application, they
+          are only a starting point: regenerating or reinstalling the app resets them to the shipped
+          state, which for local copies means they are gone. Again harmless — the documents keep
+          their identity attributes, and the entry reappears as soon as the match is selected once
+          more in the editor (an existing entry is never overwritten, see above).</para>
       </section>
     </section>
     <section xml:id="register-customize">

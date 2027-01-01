@@ -5,6 +5,25 @@
  * You should not need to change this unless you want to add new features.
  */
 
+/**
+ * Renders a "<pb-i18n key="..."/> <text>" style status line without ever putting
+ * caller-supplied text through innerHTML - `text` is appended as a real text node, so a
+ * value containing "<"/">"/"&" (e.g. a document-editable @ref value, or a connector's raw
+ * error message) can never be interpreted as markup. Fixes a real, confirmed stored-XSS
+ * class of bug: this exact pattern used to build its "<pb-i18n .../> ${ref}..." string via
+ * a template literal assigned straight to innerHTML, and `ref` here is a `.form-ref`
+ * input's value, which is pre-populated from the document's own @ref/@key attribute when
+ * opening an already-tagged entity - so a malicious @ref in a document would have fired
+ * for any user who later opened that entity's panel, not just someone typing it themselves.
+ */
+function setStatusMessage(container, i18nKey, text) {
+	container.textContent = "";
+	const i18n = document.createElement("pb-i18n");
+	i18n.setAttribute("key", i18nKey);
+	container.appendChild(i18n);
+	container.appendChild(document.createTextNode(` ${text}`));
+}
+
 function randomUUID() {
 	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
 		return crypto.randomUUID();
@@ -118,6 +137,12 @@ document.addEventListener("pb-page-loaded", () => {
 
 	let autoSave = false;
 	let type = "";
+	/**
+	 * Which attribute the annotation currently being edited stores its id in, as opposed to
+	 * the one this application writes (see pb-view-annotate's getIdAttribute). Reset every
+	 * time the form is shown, so a new annotation always uses the configured attribute.
+	 */
+	let idAttribute = null;
 	let emptyElement = false;
 	let elementPosition = "around"; //default position of the annotation element to be inserted; can be also "before" (for <pb/>) or "after" (for <note>)
 	let text = "";
@@ -228,6 +253,124 @@ document.addEventListener("pb-page-loaded", () => {
 	});
 
 	/**
+	 * Set every form field named in `data` to its corresponding value: a checkbox group gets
+	 * `checked` toggled per matching value(s), anything else gets `.value` set and an "input"
+	 * event dispatched (so e.g. the .form-ref field's own lookup-on-change listener still fires
+	 * exactly as if the user had typed it). A key with no matching named field in the form is
+	 * silently skipped, not an error - lets a `fields` mapping (see the tei-publisher-components
+	 * Registry.buildProperties docs) name a property with no corresponding input for this
+	 * annotation type without failing the whole update.
+	 *
+	 * With `createMissing` set, a hidden input is created for such a target first. The form
+	 * template only declares the id field itself (see annotate-tei.html): which other targets an
+	 * entity annotation gets is decided by the connectors' `fields` mapping, so those inputs only
+	 * exist once a match actually produced a value for them. Creating them here keeps
+	 * clearAuthorityFields() honest at the same time - it clears every named field in the
+	 * container, so a value written for one match cannot linger after selecting another which has
+	 * no such property.
+	 *
+	 * @param {Object} data the properties to write, name -> value
+	 * @param {boolean} [createMissing] whether to create a hidden input for an unknown target
+	 */
+	function applyFieldValues(data, createMissing = false) {
+		Object.keys(data).forEach((key) => {
+			let field = form.querySelector(`[name="${key}"]`);
+			if (!field && createMissing) {
+				field = document.createElement("input");
+				field.type = "hidden";
+				field.name = key;
+				(refInput[0]?.parentElement || form).appendChild(field);
+			}
+			if (field) {
+				if (field.type === "checkbox") {
+					const values = Array.isArray(data[key])
+						? data[key]
+						: data[key].split(/\s+/);
+					form.querySelectorAll(`[name="${key}"]`).forEach((input) => {
+						input.checked = values.indexOf(input.value) != -1;
+					});
+				} else {
+					field.value = data[key];
+					field.dispatchEvent(new Event("input"));
+				}
+			}
+		});
+	}
+
+	/**
+	 * Clear the authority form's identifier fields (the .form-ref input plus the hidden
+	 * `key`/`gnd`/`link` ones next to it), then let listeners react as if the user had
+	 * emptied them.
+	 *
+	 * Needed because a `fields` mapping only writes the targets it actually resolved for the
+	 * *current* candidate: everything else would silently keep the value a previously selected
+	 * match put there. Observed live as brand-new annotations inheriting key="Madrid" or
+	 * key="Sailer-Hieronymus" from the entity selected before them (the "key" input is hidden,
+	 * so the stale text was invisible until it ended up in the document).
+	 */
+	function clearAuthorityFields() {
+		refInput.forEach((input) => {
+			const container = input.parentElement;
+			container.querySelectorAll("input, select, textarea").forEach((field) => {
+				if (field.name) {
+					field.value = "";
+					field.dispatchEvent(new Event("input"));
+				}
+			});
+		});
+	}
+
+	/**
+	 * The id an annotation (or an occurrence record) stores, and the attribute holding it.
+	 *
+	 * `pb-view-annotate` exposes getId()/getIdAttribute() once the id attribute is configurable;
+	 * a *released* build served from the CDN (this image can switch to that - see
+	 * docker/README.md, "The self-hosted vs. CDN switch") does not. Falling back to the
+	 * configured attribute is correct for such a build: it writes nothing else, so that is the
+	 * only place its ids can be.
+	 *
+	 * @param {any} data properties of an annotation or of an occurrence
+	 * @param {string} t the annotation type
+	 */
+	const idOf = (data, t) =>
+		typeof view.getId === "function" ? view.getId(data, t) : data[view.getKey(t)];
+
+	/**
+	 * Show an existing annotation's id in the form's single visible id field even when the
+	 * annotation stores it in a *different* attribute than the one this application writes.
+	 *
+	 * The field's `name` is the configured id attribute (the page template derives it), so the
+	 * id has to be moved into that field for the user to see and edit it. save() moves it back
+	 * to the attribute the annotation already uses - which is why editing never migrates a
+	 * document from one convention (@key) to the other (@ref) or back. A document may have been
+	 * written by another project, another collection, or before `key`/`label` were configurable.
+	 *
+	 * @param {string} type the annotation type
+	 * @param {any} data properties of the annotation
+	 */
+	function syncIdAttribute(type, data) {
+		const configured = view.getKey(type);
+		idAttribute =
+			typeof view.getIdAttribute === "function"
+				? view.getIdAttribute(data, type)
+				: configured;
+		if (idAttribute === configured) {
+			return;
+		}
+		form
+			.querySelectorAll(`.annotation-form.${type} input[name="${idAttribute}"]`)
+			.forEach((field) => {
+				field.value = "";
+			});
+		const visible = form.querySelector(
+			`.annotation-form.${type} input[name="${configured}"]`,
+		);
+		if (visible) {
+			visible.value = idOf(data, type) || "";
+		}
+	}
+
+	/**
 	 * Display the main form
 	 *
 	 * @param {string} type the annotation type
@@ -259,23 +402,10 @@ document.addEventListener("pb-page-loaded", () => {
 			document.querySelector("#occurrences .messages").innerHTML = "";
 		}
 
+		idAttribute = view.getKey(type);
 		if (data) {
-			Object.keys(data).forEach((key) => {
-				const field = form.querySelector(`[name="${key}"]`);
-				if (field) {
-					if (field.type === "checkbox") {
-						const values = Array.isArray(data[key])
-							? data[key]
-							: data[key].split(/\s+/);
-						form.querySelectorAll(`[name="${key}"]`).forEach((input) => {
-							input.checked = values.indexOf(input.value) != -1;
-						});
-					} else {
-						field.value = data[key];
-						field.dispatchEvent(new Event("input"));
-					}
-				}
-			});
+			applyFieldValues(data);
+			syncIdAttribute(type, data);
 			form
 				.querySelectorAll("pb-repeat")
 				.forEach((repeat) => repeat.setData(data));
@@ -297,13 +427,23 @@ document.addEventListener("pb-page-loaded", () => {
 	/**
 	 * The user selected an authority entry.
 	 *
-	 * @param {any} data details of the selected authority entry
+	 * @param {Object} properties the mapped properties from the pb-authority-select event (see
+	 *   tei-publisher-components' Registry.buildProperties/parseFieldsConfig) - one entry per
+	 *   configured `fields` target, e.g. {key: "Thurneysen-Eduard", ref: "kbga-actors-403"} rather
+	 *   than always just a single bare id. Applied the same way showForm() already pre-fills an
+	 *   existing annotation's fields, so every mapped property with a matching named input in the
+	 *   current annotation-form gets written, not only the one reference/key field this used to be
+	 *   hardcoded to.
 	 */
-	function authoritySelected(ref) {
-		refInput.forEach((input) => {
-			input.value = ref;
-			input.dispatchEvent(new Event("input"));
-		});
+	function authoritySelected(properties) {
+		// Apply the mapped properties onto a clean slate (see clearAuthorityFields): only the
+		// targets this particular candidate actually resolved are written, so any other
+		// identifier the form still holds is by definition left over from an earlier selection.
+		// Targets the form template does not declare are created as hidden inputs - which ones
+		// exist depends entirely on the connectors' `fields` mapping, so the page cannot list
+		// them up front.
+		clearAuthorityFields();
+		applyFieldValues(properties, true);
 
 		if (autoSave) {
 			save();
@@ -330,7 +470,7 @@ document.addEventListener("pb-page-loaded", () => {
 					text: o.text,
 				};
 				return view.updateAnnotation(teiRange, inBatch);
-			} else if (data[view.key] !== o[view.key]) {
+			} else if (idOf(data, type) !== idOf(o, type)) {
 				view.editAnnotation(o.textNode.parentNode, data);
 			} else {
 				view.deleteAnnotation(o.textNode.parentNode);
@@ -355,7 +495,6 @@ document.addEventListener("pb-page-loaded", () => {
 			strings = [text];
 		}
 		try {
-			const key = view.getKey(type);
 			const occur = view.search(type, strings);
 			occurrences.innerHTML = "";
 			document.querySelector("#occurrences .messages").innerHTML = "";
@@ -365,7 +504,7 @@ document.addEventListener("pb-page-loaded", () => {
 				cb.type = "checkbox";
 				cb._options = o;
 				cb._info = info;
-				if (o.annotated && o[key] === info.id) {
+				if (o.annotated && idOf(o, type) === info.id) {
 					cb.setAttribute("checked", "checked");
 				}
 				cb.addEventListener("click", () => {
@@ -377,7 +516,8 @@ document.addEventListener("pb-page-loaded", () => {
 
 				li.appendChild(cb);
 				const span = document.createElement("span");
-				if (info.id && o[key] && o[key] !== info.id) {
+				const occurrenceId = idOf(o, type);
+				if (info.id && occurrenceId && occurrenceId !== info.id) {
 					span.className = "id-warning";
 				}
 				span.innerHTML = o.kwic;
@@ -413,6 +553,15 @@ document.addEventListener("pb-page-loaded", () => {
 					data[editor.getAttribute("name")] = value;
 				}
 			});
+		// The visible id field is named after the configured attribute; an existing annotation
+		// whose id lives elsewhere keeps it there (see syncIdAttribute). Handing the server only
+		// the attribute the annotation actually has means every other attribute - including the
+		// id/label one of the opposite convention - is preserved untouched.
+		const configuredKey = view.getKey(type);
+		if (activeSpan && idAttribute && idAttribute !== configuredKey && configuredKey in data) {
+			data[idAttribute] = data[configuredKey];
+			delete data[configuredKey];
+		}
 		if (hideAfter) {
 			hideForm({ closePanel: true });
 		}
@@ -948,8 +1097,7 @@ document.addEventListener("pb-page-loaded", () => {
 			const authorityInfo =
 				input.parentElement.querySelector(".authority-info");
 			if (ref && ref.length > 0) {
-				authorityInfo.innerHTML = 
-					`<pb-i18n key="annotations.loading"/> ${ref}...`;
+				setStatusMessage(authorityInfo, "annotations.loading", `${ref}...`);
 				document
 					.querySelector("pb-authority-lookup")
 					.lookup(type, input.value, authorityInfo)
@@ -964,8 +1112,7 @@ document.addEventListener("pb-page-loaded", () => {
 						findOther(info);
 					})
 					.catch((msg) => {
-						authorityInfo.innerHTML = 
-					`<pb-i18n key="annotations.loading-failed"/> ${ref}: ${msg}`;
+						setStatusMessage(authorityInfo, "annotations.loading-failed", `${ref}: ${msg}`);
 					});
 			} else {
 				authorityInfo.innerHTML = "";
@@ -1035,11 +1182,29 @@ document.addEventListener("pb-page-loaded", () => {
 		currentUser = ev.detail.user;
 	});
 	window.pbEvents.subscribe("pb-authority-select", "transcription", (ev) =>
-		authoritySelected(ev.detail.properties.ref),
+		authoritySelected(ev.detail.properties),
 	);
-	document.addEventListener("authority-created", (ev) =>
-		authoritySelected(ev.detail.ref),
+	// Opening the "create new entry" editor: clear the identifier fields immediately, so the
+	// entry being created cannot inherit the label/ids of whichever match was selected before.
+	// The new entry's own id is applied again when the editor reports "authority-created".
+	window.pbEvents.subscribe("pb-authority-new-entity", "transcription", () =>
+		clearAuthorityFields(),
 	);
+	// authority-created only ever carries a single new entity id (from the person/place/
+	// organization/work "create new entry" editor forms - see e.g. person-editor.html's
+	// <fx-dispatch name="authority-created"><fx-property name="ref" .../>), not a full mapped
+	// properties object the way pb-authority-select does. Write it under whichever field name is
+	// actually configured as the reference/key field (read directly off the .form-ref input
+	// itself, same one refInput/applyFieldValues already targets) rather than hardcoding "ref"
+	// again, so a newly-created local entity ends up in the exact same output attribute a
+	// reconciled match's id would.
+	document.addEventListener("authority-created", (ev) => {
+		const properties = {};
+		if (refInput.length > 0) {
+			properties[refInput[0].name] = ev.detail.ref;
+		}
+		authoritySelected(properties);
+	});
 
 	window.pbEvents.subscribe("pb-selection-changed", "transcription", (ev) => {
 		disableButtons(!ev.detail.hasContent, ev.detail.range);
@@ -1091,7 +1256,7 @@ document.addEventListener("pb-page-loaded", () => {
 			runForeAction("show-annotation");
 		}
 		window.pbEvents.emit("annotation-edit", "transcription", {
-			ref: ev.detail.properties[view.key] || "",
+			ref: idOf(ev.detail.properties, type) || "",
 		});
 
 		showForm(type, ev.detail.properties);
@@ -1107,7 +1272,10 @@ document.addEventListener("pb-page-loaded", () => {
 		switch (ev.detail.type) {
 			case "note":
 				const data = JSON.parse(ev.detail.span.dataset.annotation);
-				ev.detail.container.innerHTML = data.properties.note;
+				// Plain document text (the ODD's own [[note]] template interpolation), not
+				// pre-sanitized markup - textContent, not innerHTML, so a note containing
+				// "<"/">"/"&" characters can't be interpreted as HTML.
+				ev.detail.container.textContent = data.properties.note;
 				ev.detail.ready();
 				break;
 			default:
@@ -1119,9 +1287,11 @@ document.addEventListener("pb-page-loaded", () => {
 						const div = document.createElement("div");
 						const h = document.createElement("h3");
 						if (msg) {
-							h.innerHTML = msg;
+							h.textContent = msg;
 						} else {
-							h.innerHTML = `<pb-i18n key="annotations.not-found"/>`;
+							const i18n = document.createElement("pb-i18n");
+							i18n.setAttribute("key", "annotations.not-found");
+							h.appendChild(i18n);
 						}
 						div.appendChild(h);
 						const pre = document.createElement("pre");

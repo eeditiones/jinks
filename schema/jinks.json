@@ -725,7 +725,13 @@
                                     "properties": {
                                         "key": {
                                             "type": "string",
-                                            "description": "The attribute to use as reference key for entities"
+                                            "description": "The attribute which holds an entity's *id* - one setting for every annotation type. The default `key` is the legacy TEI Publisher convention: the id goes into `@key` and nothing else is written. Setting it to `ref` selects the id+label convention: the id goes into `@ref`, the label into `@key` (see `label`). Read by the editor page, the generated annotation config module (occurrence lookups) and pb-authority-lookup, which lets a connector's `fields` mapping fall back to it instead of repeating the identity in every connector (see the annotate profile's templates/pages/annotate-tei.html). Existing annotations are never migrated: whatever attribute already holds an id keeps holding it.",
+                                            "examples": [ "key", "ref" ]
+                                        },
+                                        "label": {
+                                            "type": "string",
+                                            "description": "The attribute which holds an entity's human-readable label. Usually DERIVED from `key` and should be omitted: with the default `key` = \"key\" there is no separate label attribute (legacy output is id only), and for any other `key` the label goes into `key`. An explicit value overrides the derivation for exotic combinations only, e.g. `key` = \"corresp\" with `label` = \"key\".",
+                                            "examples": [ "key" ]
                                         },
                                         "id": {
                                             "type": "string",
