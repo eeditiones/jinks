@@ -245,7 +245,11 @@
          name the same target the nested (more specific) one wins (see Custom.buildProperties). That
          is what lets one wrapper federate services with different property sets - e.g. a
          reconciliation service offering `thesaurus=extend:thesaurus` next to a GND connector which
-         has no such property.
+         has no such property. The "person" wrapper below uses this for both of its nested
+         connectors: each one names `role` from the property id *its own* authority knows
+         (`occupation` from this app's TEI data, `profession` from lobid's GND record), while the
+         wrapper keeps supplying `link`, `gnd` and `source` to every match, whichever of them
+         answered. A target the wrapper names as well would be taken from the nested declaration.
 
          The extras below are a choice, not a necessity: `fields=""` gives an entity nothing but
          its id (and, with a label configured, the label), i.e. exactly what a stock TEI Publisher
@@ -264,8 +268,10 @@
          "Reconciliation (gnd)"): the connector's own `source` attribute if it has one, else its
          `prefix` (GND below -> "gnd"), else its type in lower case ("ReconciliationService" ->
          "reconciliation"). Inside a Custom wrapper the token names the connector which actually
-         answered - the nested service, or the wrapper's register by name for a local hit - and the
-         nested ReconciliationService below states `source="reconc"` so its matches are not
+         answered - the nested service, or `register_<name>` for a hit from the app's own register
+         (`register_person` for the "person" register, mirroring the /api/register/person route it
+         came from, so a local hit is never confused with an external authority of the same name).
+         The nested ReconciliationService below states `source="reconc"` so its matches are not
          recorded as the generic "reconciliation". See Registry.resolveConnectorId.
 
          NOTE on @key vs @ref: the id goes into whichever attribute config.json's `key` names and
@@ -329,13 +335,21 @@
                  that reconciles against this exact register. -->
             <!-- Provenance comes from `source`, not from `prefix`: it only names this connector in
                  a `fields="…,source=connector"` mapping (see above), and has no effect on ids. -->
-            <!-- A nested connector may declare its own `fields` (e.g.
-                 fields="thesaurus=extend:thesaurus") when its service exposes properties the
-                 others do not: the matches it returns use that mapping, with this wrapper's
-                 list filling in whatever it does not name. -->
+            <!-- A nested connector may declare its own `fields` when its authority knows
+                 properties the others do not; the matches it returns use that mapping, with this
+                 wrapper's list filling in whatever it does not name. Both nested connectors below
+                 do that for `role`, each from the property id its own authority actually has:
+                 this app's reconciliation service exposes the TEI register's own <occupation> as
+                 "occupation", while lobid's GND record carries "professionOrOccupation" (GND.js
+                 normalizes it to "profession"). One wrapper-level rule could not express that -
+                 the property ids differ per authority, and a mapping naming the wrong one silently
+                 yields nothing. Nothing is written when the property is empty (many demo persons
+                 have neither). -->
             <pb-authority connector="ReconciliationService" source="reconc"
+                fields="role=extend:occupation"
                 endpoint="/exist/apps/tp-reconc/api/reconcile" type="person"></pb-authority>
-            <pb-authority connector="GND" prefix="gnd"></pb-authority>
+            <pb-authority connector="GND" prefix="gnd"
+                fields="role=extend:profession"></pb-authority>
         </pb-authority>
     </pb-authority-lookup>
     [% endlet %]

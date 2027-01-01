@@ -187,9 +187,10 @@ describe('Web annotation editor: reconciling an entity against our own endpoint'
       expect(values, 'input values on the page').to.include('kbga-actors-403');
     });
     // Provenance: the mapping asks for the authority which produced the match
-    // (`source=connector`), which for a hit from the wrapper's own register resolves to that
-    // register's name - here "person", the register whose entries those are.
-    cy.get('input[name="source"]').should('have.value', 'person');
+    // (`source=connector`), which for a hit from the wrapper's own register resolves to
+    // `register_<name>` - here "register_person", the register whose entries those are (prefixed
+    // so a local hit is never confused with an external authority of the same name).
+    cy.get('input[name="source"]').should('have.value', 'register_person');
   });
 });
 
@@ -241,7 +242,7 @@ describe('Web annotation editor: mapping a match\'s fields to output attributes'
     // over the identical id from GND (Custom.query dedups by id, local first). So the truthful
     // provenance here is the register the match actually came from, not the GND connector which
     // also knows that id.
-    cy.get('input[name="source"]').should('have.value', 'person');
+    cy.get('input[name="source"]').should('have.value', 'register_person');
   });
 
   it('records a GND match as gnd, not as the wrapper\'s register', () => {

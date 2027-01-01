@@ -7,7 +7,9 @@
 //   * the DOCUMENT stores the entity's identity only - the attributes written by the shipped
 //     connectors' `fields` mapping (see annotate-tei.html): @ref (the id the annotation points
 //     at), @key (the label, slugified), @link (the authority's own URL) and @source (the
-//     authority it came from, see `source=connector`). Values come from
+//     authority it came from, see `source=connector`), plus whatever a nested connector's own
+//     mapping adds for the properties only its authority has (@role for persons, from that
+//     authority's own occupation/profession property). Values come from
 //     the matched candidate at selection time and are never re-read from the register;
 //   * the LOCAL REGISTER ENTRY stores prose for the register browsers plus the local id
 //     namespace that lets @ref resolve inside the app.
@@ -255,6 +257,11 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
     // "person" additionally maps `gnd=extend:gnd` (see annotate-tei.html), resolved through
     // the intercepted authority record: the same identifier as an attribute of its own.
     cy.get('input[name="gnd"]', { timeout: 12000 }).should('have.value', GND_URI);
+    // ... and the *nested* GND connector declares a mapping of its own (`role=extend:profession`,
+    // lobid's property id), which the wrapper merges with its list: one field per authority,
+    // because only that authority knows the property under that name. The fixture record's
+    // professionOrOccupation is "Admiral".
+    cy.get('input[name="role"]').should('have.value', 'Admiral');
 
     // The selected match is still a pending annotation at this point: the save dialog is what
     // writes it into the document (same flow as custom-annotate.cy.js).
@@ -282,12 +289,15 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
         // The authority the match came from, resolved by the connector itself (GND's own
         // prefix) rather than a value of the candidate - `source=connector` in annotate-tei.html.
         expect(span.getAttribute('source')).to.eq('gnd');
+        // The nested GND connector's own mapping, merged in by the wrapper.
+        expect(span.getAttribute('role')).to.eq('Admiral');
         // Exactly the mapped attributes - nothing inferred, nothing else copied.
         expect(Array.from(span.attributes).map((a) => a.name).sort()).to.deep.eq([
           'gnd',
           'key',
           'link',
           'ref',
+          'role',
           'source',
         ]);
       });
@@ -306,6 +316,7 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
         key: GND_KEY,
         link: GND_URI,
         ref: GND_ID,
+        role: 'Admiral',
         source: 'gnd',
       }),
     ]);
@@ -428,11 +439,11 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
     // annotate.js' applyFieldValues), and those inputs outlive the annotation they were created
     // for. Editing a *different* annotation afterwards must therefore not write the earlier
     // match's values into it: showForm() resets the form and pre-fills it from the annotation's
-    // own attributes, so an annotation recording @source="person" keeps it even though the
-    // hidden input still exists from the previous selection.
+    // own attributes, so an annotation recording @source="register_person" keeps it even though
+    // the hidden input still exists from the previous selection.
     resetDocument(
       `<persName ref="${GND_ID}" key="${GND_KEY}" link="${GND_URI}" source="gnd">Piet Heyn</persName>` +
-        ` and <persName ref="kbga-actors-27" key="Barth-Peter" source="person">Peter Barth</persName>`,
+        ` and <persName ref="kbga-actors-27" key="Barth-Peter" source="register_person">Peter Barth</persName>`,
     );
     removeRegisterEntry();
     cy.intercept('GET', lobidRecord, { fixture: 'gnd-record.json' });
@@ -460,7 +471,7 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
     cy.wait(500);
     cy.get('paper-icon-button[icon="icons:create"]').click({ force: true });
     cy.wait(1000);
-    cy.get('input[name="source"]').should('have.value', 'person');
+    cy.get('input[name="source"]').should('have.value', 'register_person');
 
     cy.intercept('PUT', '**/api/annotations/merge/**').as('save');
     cy.get('#document-save').should('be.visible').click();
@@ -477,7 +488,7 @@ describe('GUI roundtrip: annotated document <-> local register entry', () => {
         // The re-selected entity records the authority it was just linked to ...
         expect(spans[0].getAttribute('source')).to.eq('local');
         // ... while the other one keeps its own, untouched.
-        expect(spans[1].getAttribute('source')).to.eq('person');
+        expect(spans[1].getAttribute('source')).to.eq('register_person');
         expect(spans[1].getAttribute('ref')).to.eq('kbga-actors-27');
       });
   });

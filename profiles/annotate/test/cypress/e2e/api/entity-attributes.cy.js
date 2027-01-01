@@ -307,6 +307,8 @@ describe('entity id attributes: configuration is one knob, derived consistently'
         expect(person, 'the person authority in the rendered editor page').to.not.be.null;
         const term = doc.querySelector('pb-authority[name="term"]');
         expect(term, 'the term authority in the rendered editor page').to.not.be.null;
+        const nestedService = person.querySelector('pb-authority[connector="ReconciliationService"]');
+        const nestedGnd = person.querySelector('pb-authority[connector="GND"]');
         return {
           key: view.getAttribute('key'),
           label: view.getAttribute('label'),
@@ -314,6 +316,8 @@ describe('entity id attributes: configuration is one knob, derived consistently'
           lookupLabel: lookup.getAttribute('label'),
           personFields: person.getAttribute('fields'),
           termFields: term.getAttribute('fields'),
+          nestedServiceFields: nestedService && nestedService.getAttribute('fields'),
+          nestedGndFields: nestedGnd && nestedGnd.getAttribute('fields'),
         };
       });
 
@@ -371,6 +375,18 @@ describe('entity id attributes: configuration is one knob, derived consistently'
         expect(attributes.termFields, 'term connector declares extras only').to.eq(
           'link=link,source=connector',
         );
+        // ... while the person wrapper's nested connectors each declare what only their own
+        // authority can supply, from the property id it actually uses: the wrapper merges the
+        // result (see Custom.buildProperties). Both are `extend:` sources, so nothing is read
+        // off the candidate itself and an empty value writes no attribute at all.
+        expect(
+          attributes.nestedServiceFields,
+          'the nested reconciliation service maps its own property id',
+        ).to.eq('role=extend:occupation');
+        expect(
+          attributes.nestedGndFields,
+          'the nested GND connector maps lobid\'s property id',
+        ).to.eq('role=extend:profession');
       });
     });
   });
