@@ -11,6 +11,12 @@ describe('profile dependencies [side-effects]', () => {
     cleanupApp()
   })
 
+  // The cleanup runs as admin and shares its session with the requests below,
+  // so log in again. Otherwise parts of the app would be created by admin.
+  beforeEach(() => {
+    cy.loginApi()
+  })
+
   after(() => {
     cy.loginApi()
     cleanupApp()
